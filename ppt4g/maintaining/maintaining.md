@@ -27,6 +27,8 @@
 
 **修改配色主題**：色票在 `themes.json`（每個主題的 primary、core、contrast、method、neutral、result、risk、cost 與 base、bg、chart）。改色後要重新確認色盲最差情況色差 ≥ 12、內文對比 ≥ 7:1（門檻見 `colors.md`），再跑 `sh maintaining/tests/smoke.sh`：它會把 8 個主題 × 兩種頁面比例各建一次，並檢查有沒有色盤外的顏色。
 
+**新增配色主題、新增版面（`blocks[].type`）**：步驟在儲存庫的 `docs/新增配色.md` 與 `docs/新增版面.md`（不隨技能包附上），動手前先讀。
+
 ## 插圖規則
 
 - 張數範圍、候選頁、版面衝突都在 `illus_rules.js`；`scripts/check_deck.py` 的 `illus_range` 要與其 `rangeFor` 保持一致。

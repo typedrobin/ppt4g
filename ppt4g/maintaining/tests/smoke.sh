@@ -122,7 +122,7 @@ rc, out = chk(s, 'smoke_v_e.json'); expect(rc == 0 and '過場句型單調' in o
 rc, out = chk(copy.deepcopy(base), 'smoke_v_g.json'); expect('過場句型單調' not in out, '範例規格的過場句型有變化：不提醒')
 s = copy.deepcopy(base); s['slides'][2]['blocks'] = [{'type': 'diagram', 'kind': 'dataflow', 'nodes': [{'id': 'u', 'label': '使用者', 'kind': 'ext'}, {'id': 'p', 'label': '處理', 'kind': 'proc'}], 'edges': [{'from': 'u', 'to': 'p', 'label': '請求'}], 'layout': [['u'], ['p']]}]
 rc, out = chk(s, 'smoke_v_h.json', ('--plan',)); expect(rc == 0 and '連線：使用者 →（請求） 處理' in out and 'u、p' not in out and '標題：' in out, '--plan 印出結構、節點代號換成標籤')
-r = subprocess.run(['node', 'make.js', '--default-theme'], capture_output=True, text=True); expect(r.returncode == 0 and r.stdout.strip() in ('葡萄紫', '海軍藍', '湖水藍', '森林綠', '橄欖金', '陶土橘', '石榴紅', '石墨灰'), f'--default-theme 印出主題（{r.stdout.strip()}）')
+r = subprocess.run(['node', 'make.js', '--default-theme'], capture_output=True, text=True); expect(r.returncode == 0 and r.stdout.strip() in json.load(open('themes.json', encoding='utf8')), f'--default-theme 印出主題（{r.stdout.strip()}）')
 s = copy.deepcopy(base); s['meta']['source'] = 'no_such_source.md'; rc, out = chk(s, 'smoke_v_i.json'); expect(rc == 1 and '找不到原文檔' in out, 'meta.source 檔案不存在：擋下')
 sys.exit(1 if bad else 0)
 PY
@@ -775,8 +775,33 @@ for n in pb0:meta.problem pb1:meta.problem pb2:meta.problem pb3:meta.problem dt0
   grep -q "$w" "$OUT/$k.log" || { echo "FAIL $w 關卡沒有輸出說明（$k）"; rm -f smoke_*_spec.json; exit 1; }
 done
 rm -f smoke_th_spec.json smoke_pc_spec.json smoke_km*_spec.json smoke_pb*_spec.json smoke_dt*_spec.json smoke_tb*_spec.json smoke_an*_spec.json smoke_ln*_spec.json smoke_uc_spec.json smoke_ub_spec.json smoke_rp*_spec.json smoke_st*_spec.json smoke_br*_spec.json
-# 8 個配色主題 × 兩種比例都必須在不降級的情況下通過全部關卡（含「非色盤顏色」檢查）
-for TH in 葡萄紫 海軍藍 湖水藍 森林綠 橄欖金 陶土橘 石榴紅 石墨灰; do
+# 議題 #19：配色清單只有 themes.json 一份。欄位要齊、primary 不可重複（驗收靠它反查主題），說明文件不可漏列；下面的建置測試也從這裡讀
+python3 - <<'PY' || { echo "FAIL 配色清單不一致（步驟見儲存庫的 docs/新增配色.md）"; exit 1; }
+import json, re, os, glob, sys
+T = json.load(open('themes.json', encoding='utf8')); names = list(T); bad = []
+def keys(o, p=''): return {q for k, v in o.items() for q in ([p + k] if not isinstance(v, dict) else keys(v, p + k + '.'))}
+need = {k for k in keys(T['葡萄紫']) if not re.search(r'\.(ink|num|circle)$', k)}   # ink、num、circle 是選填
+prim = {}
+for n, t in T.items():
+    lack = sorted(need - keys(t))
+    if lack: bad.append(f'themes.json「{n}」缺 {"、".join(lack)}'); continue
+    p = t['roles']['primary']['main'].upper()
+    if p in prim: bad.append(f'「{n}」與「{prim[p]}」的 primary 相同（{p}），驗收分不出是哪個主題')
+    prim[p] = n
+docs = ['SKILL.md', *sorted(glob.glob('references/*.md'))] + (['../README.md'] if os.path.exists('../README.md') and os.path.exists('../CHANGELOG.md') else [])
+for f in docs:
+    for i, l in enumerate(open(f, encoding='utf8'), 1):
+        miss = [n for n in names if n not in l]
+        if miss and len(names) - len(miss) >= 5: bad.append(f'{f}:{i} 的配色清單漏了 {"、".join(miss)}')
+        for m in re.finditer(r'(\d+) 種(?:配色|主題)', l):
+            if int(m[1]) != len(names): bad.append(f'{f}:{i} 寫「{m[0]}」，themes.json 有 {len(names)} 種')
+col = open('references/colors.md', encoding='utf8').read()
+bad += [f'references/colors.md 的配色主題表沒有「{n}」' for n in names if f'\n| {n} |' not in col]
+print('\n'.join(bad)); sys.exit(bool(bad))
+PY
+THS=$(python3 -c "import json;print(' '.join(json.load(open('themes.json',encoding='utf8'))))") && [ -n "$THS" ] || { echo "FAIL 讀不到 themes.json 的配色清單"; exit 1; }
+# 每個配色主題 × 兩種比例都必須在不降級的情況下通過全部關卡（含「非色盤顏色」檢查）
+for TH in $THS; do
   for AS in 16:9 4:3; do
     python3 -c "
 import json;s=json.load(open('example_spec.json',encoding='utf8'));s['meta']['aspect']='$AS';s['meta']['theme']='$TH';s['meta']['output']='smoke_theme.pptx'
