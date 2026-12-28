@@ -6,7 +6,7 @@
 手繪插圖（圖片名稱或 altText 以 illus- 開頭；張數依內容頁數限制、不連續兩頁、不放在表格／圖表頁與非內容頁；只警告，不擋下）。
 文字版面（v4，皆為依字數估算的警告）：標題與重點句不得超過一行；單一文字框不超過 4 行、不溢出文字框；標題不可只寫名詞（如「市場分析」）；
 內容頁 6 頁以上時，結尾前要有「結論／下一步」頁；內容頁 5 頁以上要有圖解頁（流程、時間軸、對照、矩陣、圖表）。
-用法：python3 check_deck.py deck.pptx
+用法：python3 check_deck.py deck.pptx [--titles] [--gate] [--spec=規格檔]（--spec：讀取 meta.numOk，放行的編號不警告）
 結束碼：有錯誤 1，否則 0。"""
 import sys, re, os, math, unicodedata
 from collections import Counter
@@ -87,8 +87,14 @@ NOTE_FILLER_RE = re.compile('|'.join(NOTE_FILLER))
 THOUS_RE = re.compile(r'(?<![0-9A-Za-z_\-.,$#])(\d{4,})(?![0-9A-Za-z_\-])')
 NUM_STD_RE = re.compile(r'(?:^|[^A-Za-z])(?:ISO|IEC|IEEE|RFC|CNS|EN|DIN|ANSI|ASTM|UL|JIS|GB|NIST|FIPS|ASME|SAE|CVE|CWE)(?:/[A-Z]+)*[ \u3000]?$')
 NUM_YEAR_RE = re.compile(r'\s?年(?!前(?!後)|內|之久|以上|的歷史)')
-def num_is_code(text, m):   # 與 make.js 的 numIsCode 同一套規則（meta.numOk 只有規格檔看得到，這裡不比對，所以只警告）
+NUM_OK = set()   # 規格檔 meta.numOk 放行的編號（--spec=規格檔 才讀得到；沒帶就照樣警告）
+def load_num_ok(path):
+    import json
+    ok = (json.load(open(path, encoding='utf-8')).get('meta') or {}).get('numOk') or {}
+    if isinstance(ok, dict): NUM_OK.update(n for n, why in ok.items() if isinstance(why, str) and len(re.sub(r'\s', '', why)) >= 4)   # 理由至少 4 字，與 make.js 相同
+def num_is_code(text, m):   # 與 make.js 的 numIsCode 同一套規則
     n = m.group(1)
+    if n in NUM_OK: return True
     if len(n) == 4 and (1900 <= int(n) <= 2100 or (int(n) >= 1000 and NUM_YEAR_RE.match(text, m.end(1)))): return True
     return n[0] == '0' or bool(NUM_STD_RE.search(text[:m.start(1)]))
 def thousands_hits(text):
@@ -345,7 +351,7 @@ def main(path):
         for sh in s.shapes:
             if sh.has_text_frame and sh.name != 'notes-line' or sh.name == 'notes-line':
                 for hit in thousands_hits(sh.text_frame.text if sh.has_text_frame else ''):
-                    warns.append(f'第{i}頁：數字 {hit} 沒有千分位逗號（數量應為 {int(hit):,}；已列在 meta.numOk 的編號不用改）')
+                    warns.append(f'第{i}頁：數字 {hit} 沒有千分位逗號（數量應為 {int(hit):,}；已列在 meta.numOk 的編號不用改，加 --spec=規格檔 就不會警告）')
             if getattr(sh, 'has_table', False) and sh.has_table:
                 for row in sh.table.rows:
                     for cell in row.cells:
@@ -593,5 +599,9 @@ def main(path):
         if blocked: print(f'關卡未通過：{len(blocked)} 項必修'); return 3
     return 1 if errs else 0
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
-if not args: sys.exit('用法：python3 check_deck.py deck.pptx')
+if not args: sys.exit('用法：python3 check_deck.py deck.pptx [--spec=規格檔]')
+for a in sys.argv[1:]:
+    if a.startswith('--spec='):
+        try: load_num_ok(a[7:])
+        except (OSError, ValueError, AttributeError) as e: sys.exit(f'讀不到規格檔「{a[7:]}」：{e}')
 sys.exit(main(args[0]))
