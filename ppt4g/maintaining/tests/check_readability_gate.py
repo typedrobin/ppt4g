@@ -128,6 +128,8 @@ def main():
         import json as _j; _bs = [x['bridge'] for x in _j.load(open(SPEC, encoding='utf-8'))['slides'] if x.get('bridge')]
         check('四、各頁留下的問題' in dtxt and all(b in dtxt for b in _bs) and '"bridges"' in dtxt and '前三件做完才看' in dtxt,
               f'整份層級資料含 {len(_bs)} 句過場，指令要求逐句判斷下一頁有沒有接住，且先串讀標題再看過場（v10.1.0）')
+        cov = rr.collect(Presentation(deck), all_pages=True)[1]['text']; dp0 = open(dl[1], encoding='utf-8').read()
+        check('## 封面' in dtxt and all(x in dtxt.split('## 一、')[0] for x in cov) and '不要對封面提意見' in dp0, '#35：整份層級資料附上封面文字，指令說明只供參考')
         res = load(); nslides = len(Presentation(deck).slides)
         check(len(LAST_DECK) == 1 and isinstance(res.get('deck'), dict) and res['deck']['key'] == KEY and res['deck']['questions'] == QS and LAST_DECK[0] not in open(res_path, encoding='utf-8').read(), '紀錄有整份層級欄位（核心訊息、預期的問與答），且不含驗證碼本身')
         kinds = {k: e['kind'] for k, e in res['pages'].items()}
@@ -204,7 +206,16 @@ def main():
         def partial(r_): sync(r_, p0, 'A', understood='部分懂')
         r = scn(partial); check(r.returncode == 3 and '部分' in r.stdout, '有審稿者判「部分懂」但沒填 fix：verify 失敗')
         def partial_fix(r_): partial(r_); r_['pages'][p0]['fix'] = '測試：已補強畫面文字'
-        check(scn(partial_fix).returncode == 0, '判「部分」且填了 fix：verify 通過')
+        r = scn(partial_fix); check(r.returncode == 3 and '還沒重審過' in r.stdout, '#14：第 1 輪判「部分懂」只填 fix：verify 失敗，要先補強並重審')
+        def two_half(r_):
+            for p_ in (p0, p1): sync(r_, p_, 'A', understood='部分懂'); r_['pages'][p_].update(fix=f'測試：第 {p_} 頁已補強畫面文字', round=2)
+        r = scn(two_half); hl = [l for l in r.stdout.splitlines() if '仍是「部分懂」' in l]
+        check(r.returncode == 3 and len(hl) == 1 and f'第 {p0}、{p1} 頁' in hl[0] and '集中成一次問使用者' in hl[0], '#14：第 2 輪仍「部分懂」、沒有使用者決定：verify 失敗，多頁合併成一則')
+        def half_ok(r_, ps=(p0, p1)): two_half(r_); [r_['pages'][p_].__setitem__('user_ok', '使用者看過後同意這頁先保留') for p_ in ps]
+        r = scn(lambda r_: half_ok(r_, (p0,))); check(r.returncode == 3 and f'第 {p1} 頁重審後仍' in r.stdout, '#14：只有一頁記了使用者同意，另一頁仍擋')
+        check(scn(half_ok).returncode == 0, '#14：使用者同意保留每一頁：verify 通過')
+        def no_ok(r_): half_ok(r_); sync(r_, p0, 'A', understood='不懂')
+        check(scn(no_ok).returncode == 3, '#14：「不懂」不能靠使用者同意放行')
         must = [{'type': '元件重疊', 'severity': '必修', 'desc': '測試：兩張卡片重疊'}]
         r = scn(lambda r_: sync(r_, p0, 'A', issues=must)); check(r.returncode == 3 and '視覺必修' in r.stdout, '有視覺必修問題但沒填 fix：verify 失敗')
         def must_fix(r_): sync(r_, p0, 'A', issues=must); r_['pages'][p0]['fix'] = '測試：已調整卡片間距避免兩張重疊'
@@ -223,7 +234,7 @@ def main():
         r = scn(lambda r_: (keep_must(r_), sync(r_, p1, 'A', issues=must), r_['pages'][p1].__setitem__('kept', KEEP))); check(r.returncode == 3 and '完全相同' in r.stdout, 'kept：兩頁共用同一句證據：verify 失敗')
         # v10.2.0（C2）：fix 的品質——多頁共用同一句、太短、有看不懂的詞卻沒點名，都不能過關（原本多頁填同一句通用說明就能過）
         same = '測試：補強畫面文字並說明原因'
-        def two_fix(r_, f0, f1): sync(r_, p0, 'A', understood='部分懂'); sync(r_, p1, 'A', understood='部分懂'); r_['pages'][p0]['fix'] = f0; r_['pages'][p1]['fix'] = f1
+        def two_fix(r_, f0, f1): sync(r_, p0, 'A', understood='部分懂'); sync(r_, p1, 'A', understood='部分懂'); r_['pages'][p0]['fix'] = f0; r_['pages'][p1]['fix'] = f1; [r_['pages'][p_].__setitem__('user_ok', '使用者看過後同意這頁先保留') for p_ in (p0, p1)]
         r = scn(lambda r_: two_fix(r_, same, same)); check(r.returncode == 3 and '完全相同' in r.stdout, 'C2：兩頁的 fix 完全相同：verify 失敗')
         r = scn(lambda r_: two_fix(r_, same, same.replace('說明', ' 說 明 '))); check(r.returncode == 3 and '完全相同' in r.stdout, 'C2：兩頁的 fix 只差空白也算相同：verify 失敗')
         check(scn(lambda r_: two_fix(r_, same, same + '（第二頁）')).returncode == 0, 'C2：兩頁 fix 不同且夠長：verify 通過')
@@ -478,6 +489,10 @@ def main():
         gate_setup(lambda r_: r_['pages'][cp].update(planned='', verdict='', fix=''))
         r = imp_(f'--page={cp}', '--planned=測試規劃結論補填', '--verdict=已修正後一致', f'--fix={fx}'); pe = gate_load()['pages'][cp]
         check(r.returncode == 0 and pe['planned'] == '測試規劃結論補填' and pe['verdict'] == '已修正後一致' and pe['fix'] == fx, '補填：import --page=N 逐頁寫入 planned／verdict／fix')
+        UO = '使用者看過後同意這頁先保留'
+        gate_setup(lambda r_: rv(r_, cp, 'A').update(understood='部分懂')); r = imp_(f'--page={cp}', '--user-ok=同意'); check(r.returncode != 0 and 'user_ok' not in gate_load()['pages'][cp], '#14：--page --user-ok 少於 6 字被拒')
+        r = imp_(f'--page={cp}', f'--user-ok={UO}'); check(r.returncode == 0 and gate_load()['pages'][cp].get('user_ok') == UO, '#14：--page --user-ok 記下使用者原話')
+        gate_setup(lambda r_: None); r = imp_(f'--page={cp}', f'--user-ok={UO}'); check(r.returncode != 0 and '部分懂' in r.stderr, '#14：沒有「部分懂」的頁不能記 --user-ok')
         gate_setup(lambda r_: r_['pages'][cp].update(verdict='', fix=''))
         r = imp_(f'--page={cp}', '--verdict=一致'); pe = gate_load()['pages'][cp]
         check(r.returncode == 0 and pe['verdict'] == '一致' and pe['planned'] == base['pages'][cp]['planned'], '補填：只給 --verdict 時只改這個欄位，其他欄位不動')
@@ -602,8 +617,8 @@ def main():
         srcf = os.path.join(d8, 'source.md'); open(srcf, 'w', encoding='utf-8').write('原文測試段落：主持人說規格檔讓品質一致。受訪者說他大概記得是九個人。')
         sp8 = json.load(open(SPEC, encoding='utf-8')); sp8['meta']['source'] = 'source.md'; spec8 = os.path.join(d8, 'spec.json'); json.dump(sp8, open(spec8, 'w', encoding='utf-8'), ensure_ascii=False)
         SRC8 = []
-        def prep8(pages=None, source_only=False):
-            ns = argparse.Namespace(deck=deck8, out=rev8, audience=None, pages=pages, reviewers=1, dpi=60, pack=False, questions=None, key=None, spec=spec8, bridges=None, source=None, source_only=source_only)
+        def prep8(pages=None, source_only=False, pack=False):
+            ns = argparse.Namespace(deck=deck8, out=rev8, audience=None, pages=pages, reviewers=1, dpi=60, pack=pack, questions=None, key=None, spec=spec8, bridges=None, source=None, source_only=source_only)
             c = {}; LAST_DECK.clear(); SRC8.clear()
             try: rr.prepare(ns, codes_out=c, deck_code_out=LAST_DECK, source_code_out=SRC8); return 0, c
             except SystemExit as e: return e.code or 0, c
@@ -667,10 +682,13 @@ def main():
         before = json.load(open(rp8, encoding='utf-8'))
         r = v8(); check(r.returncode == 3 and '原文比對已過期' in r.stdout and '--source-only' in r.stdout and '紀錄已過期' not in r.stdout, '只改備忘稿：verify 只擋原文比對過期（頁面紀錄沒過期），並提示 --source-only')
         rc, _ = prep8(pages='3', source_only=True); check(rc == 2, '--source-only 與 --pages 併用被拒')
-        rc, _ = prep8(source_only=True); after = json.load(open(rp8, encoding='utf-8'))
+        rc, _ = prep8(source_only=True, pack=True); after = json.load(open(rp8, encoding='utf-8'))
         check(rc == 0 and len(SRC8) == 1 and after['pages'] == before['pages'] and after['deck'] == before['deck'] and after['source']['round'] == before['source']['round'] + 1
               and SRC8[0] in open(os.path.join(rd8, 'source_input.md'), encoding='utf-8').read() and '補一句只在備忘稿的話' in open(os.path.join(rd8, 'source_input.md'), encoding='utf-8').read(),
               'prepare --source-only：原文比對換新驗證碼、含新備忘稿，逐頁與整份層級紀錄完全不變')
+        zp = os.path.join(rev8, 'review_packet_source.zip'); zn = zipfile.ZipFile(zp) if os.path.exists(zp) else None
+        zt = {n: zn.read(n).decode('utf-8') for n in zn.namelist()} if zn else {}
+        check(set(zt) == {'README.md', 'source_input.md', 'source_prompt.md'} and SRC8[0] in zt['source_input.md'] and rev8 not in zt['source_prompt.md'] and '另一位審稿者' in zt['README.md'], '#3：原文比對有自己的待審包，路徑是相對的，並說明要交給另一位審稿者')
         r = simp('--reviewer=A', '--kind=子代理', f'--file={sfile("s2.json", issues=[])}'); r2 = v8()
         check(r.returncode == 0 and r2.returncode == 3 and '原文比對有 1 項問題沒有處理' in r2.stdout, '--source-only 後重審原文比對：匯入成功，verify 只剩這一輪的原文比對問題')
         r = simp('--fix=測試：團隊人數只在備忘稿說明，已確認可接受'); r2 = v8(); check(r2.returncode == 0, f'--source-only 重審並補記處理說明後 verify 通過（{r2.stdout.strip()[-120:]}）')

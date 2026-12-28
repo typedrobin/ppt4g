@@ -48,7 +48,7 @@ try:
     for p, e in sorted((res.get('pages') or {}).items(), key=lambda kv: int(kv[0])):
         revs = {k: {'kind': v.get('kind', ''), 'understood': v.get('understood', ''), 'conclusion': v.get('conclusion', ''), 'unclear_terms': v.get('unclear_terms') or [],
                     'issues': len(v.get('issues') or [])} for k, v in (e.get('reviews') or {}).items()}
-        summary.append({'page': int(p), 'kind': e.get('kind', 'content'), 'check': bool(str(e.get('fix', '')).strip() or str(e.get('kept', '')).strip()), 'kept': e.get('kept', ''), 'opinions': [str(i.get('desc', '')) for v in (e.get('reviews') or {}).values() for i in (v.get('issues') or []) if isinstance(i, dict)] + ['、'.join(map(str, v['missing'])) if isinstance(v['missing'], list) else str(v['missing']) for v in (e.get('reviews') or {}).values() if v.get('missing')], 'reviews': revs, 'planned': e.get('planned', ''), 'verdict': e.get('verdict', ''), 'fix': e.get('fix', '')})
+        summary.append({'page': int(p), 'kind': e.get('kind', 'content'), 'check': bool(str(e.get('fix', '')).strip() or str(e.get('kept', '')).strip() or str(e.get('user_ok', '')).strip()), 'user_ok': e.get('user_ok', ''), 'round': e.get('round', 1), 'kept': e.get('kept', ''), 'opinions': [str(i.get('desc', '')) for v in (e.get('reviews') or {}).values() for i in (v.get('issues') or []) if isinstance(i, dict)] + ['、'.join(map(str, v['missing'])) if isinstance(v['missing'], list) else str(v['missing']) for v in (e.get('reviews') or {}).values() if v.get('missing')], 'reviews': revs, 'planned': e.get('planned', ''), 'verdict': e.get('verdict', ''), 'fix': e.get('fix', '')})
 except Exception: summary = []
 try:   # v9.33：整份層級審稿摘要
     dk = res.get('deck') or {}
@@ -146,6 +146,10 @@ if summary:
     if kept:   # v10.36：主代理沒照審稿者改的地方，一定要讓使用者看到
         print('\n查證後保留原內容（審稿者有意見、但沒有照改；請你判斷，交付時要逐項告訴使用者）：')
         for s in kept: print(f"  第 {s['page']} 頁｜審稿者：{cut('；'.join(s['opinions']), 80)}\n    保留的證據：{re.sub(chr(10), ' ', s['kept'])}")
+    half = [s for s in summary if s.get('user_ok')]
+    if half:   # 議題 #14
+        print('\n仍是「部分懂」、由使用者同意保留的頁：')
+        for s in half: print(f"  第 {s['page']} 頁（審了 {s['round']} 輪）｜使用者：{cut(s['user_ok'], 80)}")
     print('審稿紀錄摘要（腳本只能確認紀錄有填，不能確認屬實；有 fix 或保留的頁最可能被敷衍，請優先抽查畫面與紀錄是否對得上）：')
     for s in sorted(summary, key=lambda s: (not s['check'], s['page'])):
         if s['kind'] != 'content':
