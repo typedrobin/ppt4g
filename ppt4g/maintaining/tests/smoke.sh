@@ -71,6 +71,25 @@ const V = require(process.argv[2] + '/ppt4g.js');
 })().catch((e) => { console.error(e.message); process.exit(1); });
 JS
 PPT4G_ALLOW_VIOLATIONS=0 node "$OUT/area.js" "$PWD" "$OUT/area.pptx" >"$OUT/area.log" 2>&1 && [ -s "$OUT/area.pptx" ] || { echo "FAIL 不堆疊的面積圖被關卡誤擋"; tail -5 "$OUT/area.log"; exit 1; }
+# 議題 #12：字被方塊切掉必須擋下（樹狀圖、心智圖字太長；洋蔥圖壓線；字被上層方塊蓋住），正常頁不可誤擋
+cat >"$OUT/clip.js" <<'JS'
+const root = process.argv[2], V = require(root + '/ppt4g.js'), D = require(root + '/diagrams.js');
+(async () => {
+  V.create({ title: '切字測試' });
+  const pg = (t) => V.page(t, '測試字有沒有被切掉', { icon: 'FaRoute', notes: '這是測試頁。'.repeat(40) }); let s;
+  D.tree(pg('樹狀圖'), { root: { label: '總公司', children: [{ label: '這是一個非常非常長的部門名稱放不下', children: [{ label: '甲' }, { label: '乙' }] }, { label: '丙', children: [{ label: '丁' }, { label: '戊' }] }] } });
+  D.mindmap(pg('心智圖'), { center: '中心主題', branches: [{ label: '這個分支的名稱寫得太長了', kids: ['一', '二'] }, { label: '乙', kids: ['三', '四'] }] });
+  D.onion(pg('洋蔥圖'), { rings: ['集團總部與海外分公司', '公司層級的管理單位', '最內層的執行單位'], notes: ['外', '中', '內'] });
+  s = pg('蓋住'); V.T(s, '這行字會被方塊蓋住一半', { x: 3, y: 5, w: 8, h: 1, fontSize: 36 }); V.box(s, 6, 4.8, 5, 1.5, V.ACC.core.tint, 'cover');
+  s = pg('正常'); V.box(s, 2.5, 4.8, 9, 1.5, V.ACC.core.tint, 'card'); V.T(s, '這行字沒有問題', { x: 3, y: 5, w: 8, h: 1, fontSize: 36 });
+  D.flywheel(pg('飛輪'), { center: '成長飛輪', steps: [{ label: '更多使用者' }, { label: '更多內容' }, { label: '更好體驗' }, { label: '口碑擴散' }] });
+  await V.save(process.argv[3]);
+})().catch((e) => { console.error(e); process.exit(1); });
+JS
+node "$OUT/clip.js" "$PWD" "$OUT/clip.pptx" >"$OUT/clip.log" 2>&1 || { echo "FAIL 切字測試簡報建置失敗"; tail -5 "$OUT/clip.log"; exit 1; }
+python3 scripts/visual_check.py "$OUT/clip.pptx" --gate >"$OUT/clip.txt" 2>&1; [ $? -eq 3 ] || { echo "FAIL 字被方塊切掉沒有擋下"; cat "$OUT/clip.txt"; exit 1; }
+for p in 1 2 3 4; do grep -q "^必修 第${p}頁：.*被方塊切掉" "$OUT/clip.txt" || { echo "FAIL 第 $p 頁字被切掉卻沒抓到"; cat "$OUT/clip.txt"; exit 1; }; done
+grep -qE "第[56]頁：.*被方塊切掉" "$OUT/clip.txt" && { echo "FAIL 正常頁被誤判成字被切掉"; cat "$OUT/clip.txt"; exit 1; }
 # 全部圖解範例必須通過 diagram_schema 驗證，並能實際呼叫對應的圖解函式
 node maintaining/tests/check_diagram_examples.js >"$OUT/examples.log" 2>&1 || { echo "FAIL 圖解範例驗證未通過"; tail -8 "$OUT/examples.log"; exit 1; }
 node maintaining/tests/check_illus_rules.js >"$OUT/illus.log" 2>&1 || { echo "FAIL 插圖規則測試未通過"; tail -8 "$OUT/illus.log"; exit 1; }

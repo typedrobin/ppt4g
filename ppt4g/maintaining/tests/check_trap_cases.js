@@ -60,6 +60,23 @@ for (const [text, real] of [['機器人獨力解決 45%，真人補 30%', 16.63]
   expect(`重點句圖示不壓字：「${text}」間距 ${gap.toFixed(2)} 吋`, gap >= 0.2 && gap <= 0.4);
 }
 
+// ---- 連線標籤（議題 #12）：來回兩條線要分開；標籤的字不可被節點或別的標籤蓋到 ----
+{
+  const n = (a) => a.map(([id, label, kind]) => ({ id, label, kind })), e = (a) => a.map(([from, to, label]) => ({ from, to, label }));
+  const draw = (kind, o) => { const s = page(), k0 = s._slideObjects.length; D[kind](s, o); const all = s._slideObjects.slice(k0).filter((x) => x.options), by = (re) => all.filter((x) => re.test(x.options.objectName || '')).map((x) => x.options); return { pills: by(/dg-pill$/), nodes: by(/dg-node$/), conns: by(/dg-conn$/) }; };
+  const over = (a, b, m) => a.x + 0.18 < b.x + b.w - m && b.x + m < a.x + a.w - 0.18 && a.y + 0.08 < b.y + b.h && b.y < a.y + a.h - 0.08;
+  const clear = (r) => r.pills.every((p, i) => !r.nodes.some((b) => over(p, b, 0)) && !r.pills.some((b, j) => j !== i && over(p, b, 0.18)));
+  const two = e([['a', 'b', '需補充'], ['b', 'a', '已回覆']]), ab = n([['a', '處理中'], ['b', '等待客戶']]);
+  const v = draw('state', { nodes: ab, edges: two, layout: [['a'], ['b']] }), h = draw('state', { nodes: ab, edges: two, layout: [['a', 'b']] });
+  expect('連線標籤：狀態圖上下來回，兩條線左右分開、標籤不相疊', Math.abs(v.conns[0].x - v.conns[1].x) > 0.4 && v.pills.length === 2 && clear(v));
+  expect('連線標籤：狀態圖左右來回，兩條線上下分開、標籤不相疊', Math.abs(h.conns[0].y - h.conns[1].y) > 0.4 && h.pills.length === 2 && clear(h));
+  expect('連線標籤：資料流圖說明比間隔長，移開不被節點蓋到', clear(draw('dataflow', { nodes: n([['u', '使用者', 'ext'], ['p', '處理', 'proc'], ['d', '資料庫', 'store']]), edges: e([['u', 'p', '請求延伸測試文字'], ['p', 'd', '寫入延伸測試文字']]), layout: [['u'], ['p'], ['d']] })));
+  const g = draw('graph', { nodes: n([['a', '前台'], ['b', '後台'], ['c', '金流']]), edges: e([['a', 'b', '訂單'], ['b', 'a', '狀態'], ['b', 'c', '請款'], ['c', 'b', '結果']]) });
+  expect('連線標籤：關係圖來回四個說明都看得到', g.pills.length === 4 && clear(g));
+  const one = draw('state', { nodes: ab, edges: e([['a', 'b', '送出']]), layout: [['a', 'b']] }), c = one.conns[0], p = one.pills[0];
+  expect('連線標籤：沒碰到東西時留在線的中點', Math.abs(p.x + p.w / 2 - c.x - c.w / 2) < 0.01 && Math.abs(p.y + p.h / 2 - c.y - c.h / 2) < 0.01);
+}
+
 // ---- 3. 圖示都在圖示庫 ----
 const have = new Set((fs.readFileSync(path.join(root, 'icons.txt'), 'utf8').match(/Fa[A-Z][A-Za-z0-9]+/g) || []));
 function missingIcons(files) {
