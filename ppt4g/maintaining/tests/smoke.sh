@@ -734,6 +734,20 @@ d['slides'][0]['title']='這個標題刻意寫得非常長一定會超過二十�
 if run('smoke_dr.json','--check','--draft')[0]==0: bad.append('草稿檢查放過了太長的標題')
 d=copy.deepcopy(base); d['slides'][0]['plan']={'role':1}; json.dump(d,open('smoke_dr.json','w',encoding='utf8'),ensure_ascii=False)
 if 'plan 要寫成' not in run('smoke_dr.json','--check')[1]: bad.append('plan 型別錯沒擋')
+# 議題 #8：來源標示。沒寫＝只在講稿；寫了就要在畫面上；含糊的來源只提醒、不擋
+if md.count('來源標示：只在講稿')!=len(d['slides']): bad.append('沒寫 plan.source 時，規劃表應每頁都寫「只在講稿」')
+def src(source,strip=None):
+    d=copy.deepcopy(base); s=d['slides'][0]; s['plan']['source']=source
+    if strip: s['strip']=strip
+    json.dump(d,open('smoke_dr.json','w',encoding='utf8'),ensure_ascii=False); return run('smoke_dr.json','--check')
+rc,o=src('2025 年某份不存在的報告')
+if rc==0 or '畫面上找不到這段字' not in o: bad.append('plan.source 不在畫面上應擋下')
+rc,o=src(base['slides'][0]['title'])
+if rc or '找不到這段字' in o or '不知道是哪一份資料' in o: bad.append('plan.source 在畫面上卻被擋或誤提醒：'+o[-300:])
+run('smoke_dr.json','--plan-doc=smoke_dr.md')
+if '來源標示：畫面上寫「'+base['slides'][0]['title']+'」' not in open('smoke_dr.md',encoding='utf8').read(): bad.append('規劃表沒列出畫面上的來源')
+rc,o=src('摘要所述','摘要所述，七成信件都在問同一件事')
+if rc or '不知道是哪一份資料' not in o: bad.append('含糊的來源應只提醒、不擋：'+o[-300:])
 rc,o=run('--example')
 if rc or len(o)>0.75*len(json.dumps(base,ensure_ascii=False)) or base['slides'][0]['notes'] not in o or base['slides'][3]['notes'] in o: bad.append('--example 精簡輸出不對')
 os.remove('smoke_dr.json'); os.remove('smoke_dr.md'); print('\n'.join(bad)); sys.exit(bool(bad))
