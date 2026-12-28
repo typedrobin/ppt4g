@@ -797,6 +797,17 @@ for f in docs:
             if int(m[1]) != len(names): bad.append(f'{f}:{i} 寫「{m[0]}」，themes.json 有 {len(names)} 種')
 col = open('references/colors.md', encoding='utf8').read()
 bad += [f'references/colors.md 的配色主題表沒有「{n}」' for n in names if f'\n| {n} |' not in col]
+# 議題 #27：表格的色相與色碼要與 themes.json 相同（依表頭名稱對欄位）
+rows = [[c.strip() for c in l.strip('|').split('|')] for l in col.splitlines() if l.startswith('| ')]
+head = next((r for r in rows if r[:2] == ['配色主題', '色相']), None)
+ROLES = ['primary', 'core', 'contrast', 'method', 'neutral', 'result', 'risk', 'cost']
+if not head or head[2:] != ROLES + ['標題／內文']: bad.append(f'references/colors.md 的配色主題表表頭不符：{head}')
+else:
+    for r in rows:
+        if r[0] not in T or need - keys(T[r[0]]): continue
+        t = T[r[0]]; want = [r[0], f"{t['hue']:.0f}°", *('#' + t['roles'][k]['main'] for k in ROLES), f"#{t['base']['title']}／#{t['base']['text']}"]
+        if len(r) != len(want): bad.append(f'references/colors.md「{r[0]}」有 {len(r)} 欄，應為 {len(want)} 欄')
+        bad += [f'references/colors.md「{r[0]}」的 {h} 寫 {a}，themes.json 是 {b}' for h, a, b in zip(head, r, want) if a.upper() != b.upper()]
 print('\n'.join(bad)); sys.exit(bool(bad))
 PY
 THS=$(python3 -c "import json;print(' '.join(json.load(open('themes.json',encoding='utf8'))))") && [ -n "$THS" ] || { echo "FAIL 讀不到 themes.json 的配色清單"; exit 1; }
