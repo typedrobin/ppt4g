@@ -499,7 +499,7 @@ for md in [os.path.join(pkg, 'SKILL.md'), *glob.glob(os.path.join(pkg, 'referenc
         bad = [n for n in names if n in l] + (['maintaining/'] if 'maintaining/' in l and '儲存庫' not in l else [])
         if bad: print(f'FAIL {os.path.basename(md)} 第 {i} 行指向安裝檔裡沒有的 {bad}'); sys.exit(1)
 PY
-  (cd "$PK/ppt4g" && PPT4G_ALLOW_VIOLATIONS=0 node make.js example_spec.json --out="$PK/spec.pptx") >"$OUT/pkg.log" 2>&1 && [ -s "$PK/spec.pptx" ] || { echo "FAIL 安裝檔單獨建置範例規格檔失敗"; tail -8 "$OUT/pkg.log"; exit 1; }
+  (cd "$PK/ppt4g" && PPT4G_OUT="$PK" PPT4G_ALLOW_VIOLATIONS=0 node make.js example_spec.json --out="$PK/spec.pptx") >"$OUT/pkg.log" 2>&1 && [ -s "$PK/spec.pptx" ] || { echo "FAIL 安裝檔單獨建置範例規格檔失敗"; tail -8 "$OUT/pkg.log"; exit 1; }
   (cd "$PK/ppt4g" && PPT4G_OUT="$PK" PPT4G_ALLOW_VIOLATIONS=1 node example.js && node make.js --block=graph,hub) >"$OUT/pkg.log" 2>&1 || { echo "FAIL 安裝檔單獨執行 example.js 或 --block 失敗"; tail -8 "$OUT/pkg.log"; exit 1; }
   PACKAGE_DIR="$PK" PACKAGE_LIMIT=1 sh maintaining/package.sh over >/dev/null 2>&1 && { echo "FAIL 檔案數超過上限卻照樣打包"; exit 1; }
   [ -e "$PK/ppt4g_vover.zip" ] && { echo "FAIL 超過上限時留下了 zip"; exit 1; }
