@@ -746,7 +746,9 @@ function cardNeed(w, it, optimistic = false) {   // optimistic＝不打折的估
   return top + (lines ? lines * bs * 1.25 / 72 + 0.1 + (lines - 1) * 6 / 72 : 0) + 0.35;
 }
 // v10.32：卡片比內容高時，內容整組垂直置中（上限 0.9 吋）；同一列用同一個下移量，標題才會對齊
-const cardDy = (h, need) => Math.max(0, Math.min(0.9, (h - need) / 2));
+const cardDy = (h, need) => Math.max(0, Math.min(EXTRA ? 1.5 : 0.9, (h - need) / 2));
+// 議題 #7：4:3 頁面比較高，卡片、對照、流程的高度拉到「內容需要的 1.4 倍」，但最多佔可用高度的八成（再高就是又高又空的方塊）；內容本來就更高時照內容。16:9 不變。
+const tallH = (need, avail) => (EXTRA ? Math.min(avail, Math.max(need, Math.min(need * 1.4, avail * 0.8))) : need);
 // v10.32：字少的卡片自動放大一級（標題 32→38、圖示在上方時圖示 0.72→1.0 吋；內文 32→36）：不增加行數、標題仍是一行、高度放得下才放大。
 // 內文放大會多折一行時只放大標題與圖示；有指定字級或雙段落寫法就不動
 function cardsBigger(items, w, chAvail, cols) { return cardsTry(items, w, chAvail, cols, 36) || cardsTry(items, w, chAvail, cols, 32); }
@@ -756,7 +758,9 @@ function cardsTry(items, w, chAvail, cols, bs) {
     if (it.hs || it.bs || it.hh || isLabelled(it.body)) return false;
     const hw = (it2[i].icon && !it2[i].iconTop ? w - 1.57 : w - 0.6) * 0.92, cw = (w - 0.6) * 0.92;
     const n = (pt) => String(it.body || '').split('\n').reduce((k, l) => k + wrapLines(l, pt, cw), 0);
-    return leadEm(String(it.head)) * 38 / 72 <= hw && n(bs) <= n(32) && n(bs) <= 4 && cardNeed(w, it2[i]) <= chAvail;
+    // 4:3 高度有餘：放大後可以多折一行，但最後一行至少要有 3 個字寬
+    const roomy = EXTRA && n(bs) <= 6 && String(it.body || '').split('\n').every((l) => { const c = cw * 72 / bs, m = em(l) % c; return em(l) <= c || m >= 3; });
+    return leadEm(String(it.head)) * 38 / 72 <= hw && (roomy || (n(bs) <= n(32) && n(bs) <= 4)) && cardNeed(w, it2[i]) <= chAvail;
   });
   return ok ? it2 : null;
 }
@@ -768,6 +772,7 @@ function cards(s, items, o = {}) {
   const n = items.length, cols = o.cols || (n <= 3 ? n : (n === 4 ? 2 : 3)), rows = Math.ceil(n / cols);
   let gy = o.y || LAYOUT.top + (EXTRA - LDY) / 2, gh = o.h || (rows === 1 ? 4.2 : 5.4);
   if (o.center === 'zone') { if (o.h === undefined) gh = LAYOUT.bottom - LAYOUT.top; }   // 整個內容區（沒有橫幅時）：可用高度 5.65 吋，卡片縮矮後在這個範圍內置中；有橫幅的頁面不要用
+  if (EXTRA && o.y === undefined && o.h === undefined && o.center !== 'zone') { const g = gh * (rows === 1 ? 1.4 : 1.33); gy -= (g - gh) / 2; gh = g; }   // 直接呼叫、沒指定位置時：以原本的中心往上下加高，仍在橫幅上方
   const gw = o.w || W, gap = 0.44; let dy = 0;
   if (o.fit !== false) {   // 卡片高度跟著內容走（同頁等高），在可用高度內垂直置中；o.fit:false 可關閉
     const cwid = (gw - gap * (cols - 1)) / cols, chAvail = (gh - gap * (rows - 1)) / rows;
@@ -779,7 +784,7 @@ function cards(s, items, o = {}) {
     }
     items = cardsBigger(items, cwid, chAvail, cols) || items;
     const need = Math.max(...items.map((it) => cardNeed(cwid, Object.assign({ iconTop: cols >= 3 }, it)))), hmin = cols >= 3 ? (rows === 1 && chAvail >= 5.5 ? 4.0 : 3.4) : 2.6;
-    const ch = Math.min(chAvail, Math.max(need, hmin)), total = ch * rows + gap * (rows - 1);
+    const ch = Math.min(chAvail, Math.max(tallH(need, chAvail), hmin)), total = ch * rows + gap * (rows - 1);
     const needLo = Math.max(...items.map((it) => cardNeed(cwid, Object.assign({ iconTop: cols >= 3 }, it), true)));   // 卡片高度用保守估計，警告用樂觀估計，避免誤報
     if (needLo > chAvail + 0.05) console.warn(`[ppt4g] ⚠ 第 ${pageNo()} 頁卡片內容估計要 ${needLo.toFixed(2)} 吋高，可用只有 ${chAvail.toFixed(2)} 吋，文字可能超出卡片底緣；請刪字、減少張數，或拿掉橫幅／插圖`);
     gy += (gh - total) / 2; gh = total; dy = cardDy(ch, need);
@@ -801,9 +806,10 @@ function grid(cols, rows, { x = X0, y = LAYOUT.top, w = W, h = LAYOUT.bottom - L
 // o.mid：'arrow'（預設，表示轉變）｜'vs'（表示並列比較）。
 function compare(s, y, h, L, R, o = {}) {
   const mid = 1.0, TW = o.w || W, cw = (TW - mid) / 2, mx = X0 + cw;
-  const L2 = Object.assign({ accent: 'contrast' }, L), R2 = Object.assign({ accent: 'result', solid: true }, R);
+  let L2 = Object.assign({ accent: 'contrast' }, L), R2 = Object.assign({ accent: 'result', solid: true }, R);
   if (o.fit !== false) {   // 卡片高度跟著內容走，在給定高度內垂直置中；o.fit:false 可關閉
-    const need = Math.max(cardNeed(cw, L2), cardNeed(cw, R2)), hn = Math.min(h, Math.max(need, 2.6)); y += (h - hn) / 2; h = hn; L2.dy = R2.dy = cardDy(h, need);
+    if (EXTRA && !L2.iconTop && !R2.iconTop) { const big = cardsBigger([L2, R2], cw, h, 2); if (big) { L2 = big[0]; R2 = big[1]; } }   // 4:3 字少時跟卡片一樣放大一級
+    const need = Math.max(cardNeed(cw, L2), cardNeed(cw, R2)), hn = Math.min(h, Math.max(tallH(need, h), 2.6)); y += (h - hn) / 2; h = hn; L2.dy = R2.dy = cardDy(h, need);
   }
   card(s, X0, y, cw, h, L2.head, L2.body, L2);
   card(s, X0 + cw + mid, y, cw, h, R2.head, R2.body, R2);
@@ -816,7 +822,7 @@ function compare(s, y, h, L, R, o = {}) {
 function flow(s, y, steps, o = {}) {
   const n = steps.length, gap = 0.8, hAvail = o.h || 4.4, hs = n <= 3 ? 40 : 36, bs = n <= 3 ? 36 : 32, accent = o.accent || 'core', w = ((o.w || W) - gap * (n - 1)) / n;
   // 卡片高度跟著內容走（標題＋內文行數估算，至少 3.2 吋），在可用高度內垂直置中；內容少時不再撐成又高又空的大方塊。o.fit:false 可關閉
-  let h = hAvail;
+  let h = hAvail, dy = 0;
   if (o.fit !== false) {
     const need = Math.max(...steps.map((st0) => {
       const st = typeof st0 === 'string' ? { head: st0 } : st0, hy = st.icon ? 1.1 : 0.3;
@@ -824,7 +830,7 @@ function flow(s, y, steps, o = {}) {
       const bodyLines = st.body ? Math.max(1, Math.ceil(em(String(st.body)) * bs / 72 / Math.max(w - 0.5, 1))) : 0;
       return hy + 0.1 + headLines * 0.8 + (st.body ? 0.05 + bodyLines * bs * 1.25 / 72 : 0) + 0.45;
     }));
-    h = Math.min(hAvail, Math.max(need, 3.2)); y += (hAvail - h) / 2;
+    h = Math.min(hAvail, Math.max(tallH(need, hAvail), 3.2)); y += (hAvail - h) / 2; if (EXTRA) dy = cardDy(h, need);
   }
   steps.forEach((st, i) => {
     st = typeof st === 'string' ? { head: st } : st;
@@ -832,8 +838,8 @@ function flow(s, y, steps, o = {}) {
     grouped(s, () => {
     box(s, x, y, w, h, fin ? a.main : a.tint, 'step');
     const ink = fin ? (a.ink || C.background1) : C.text1, headInk = fin ? ink : C.text2;
-    let hy = y + 0.3;
-    if (st.icon) { iconBadge(s, x + (w - 0.72) / 2, y + 0.25, st.icon, { d: 0.72, color: fin ? a.dk : (a.circle || a.main) }); hy = y + 1.1; }
+    let hy = y + dy + 0.3;
+    if (st.icon) { iconBadge(s, x + (w - 0.72) / 2, y + dy + 0.25, st.icon, { d: 0.72, color: fin ? a.dk : (a.circle || a.main) }); hy = y + dy + 1.1; }
     T(s, st.head, { x: x + 0.2, y: hy, w: w - 0.4, h: 0.8, fontSize: hs, bold: true, color: headInk, align: 'center', valign: 'middle' });
     if (st.body) T(s, st.body, { x: x + 0.25, y: hy + 0.85, w: w - 0.5, h: y + h - hy - 1.0, fontSize: bs, color: ink, align: 'center' });
     });

@@ -243,6 +243,46 @@ python3 -c "
 from pptx import Presentation;p=Presentation('$OUT/smoke43.pptx')
 assert abs(p.slide_height/914400-15)<0.01 and abs(p.slide_width/914400-20)<0.01, '4:3 頁面尺寸不是 20x15'" || { echo "FAIL 4:3 頁面尺寸"; exit 1; }
 rm -f smoke43_spec.json
+# 議題 #7：4:3 的卡片、對照、流程要比 16:9 高（16:9 維持原高度），前後差距圖要填到內容區下半；都不可壓到橫幅或超框
+cat >"$OUT/tall.js" <<'JS'
+const root = process.argv[2], V = require(root + '/ppt4g.js'), D = require(root + '/diagrams.js');
+(async () => {
+  V.create({ title: '高度測試', aspect: process.argv[4], theme: '湖水藍' });
+  const t = '客服人員先看問題的難度，再決定交給誰處理，簡單的用標準答案', pg = (n) => V.page(n, '這是重點句', { notes: '這是測試頁。'.repeat(40) });
+  const it = (n, k) => Array.from({ length: n }, (_, i) => ({ head: '標題' + (i + 1), body: t.slice(0, k), icon: 'FaUsers' })), z = () => ({ y: V.LAYOUT.top, h: V.zone(true).h }); let s;
+  s = pg('三張卡片'); V.cards(s, it(3, 18), z()); V.footStrip(s, '結論寫在這裡');
+  s = pg('對照'); V.compare(s, V.LAYOUT.top, V.zone(true).h, it(2, 18)[0], it(2, 25)[1]); V.footStrip(s, '結論寫在這裡');
+  s = pg('流程'); V.flow(s, V.LAYOUT.top, it(3, 15), { h: V.zone(true).h }); V.footStrip(s, '結論寫在這裡');
+  s = pg('四張卡片'); V.cards(s, it(4, 18)); V.footStrip(s, '結論寫在這裡');
+  D.dumbbell(pg('前後差距'), { fromLabel: '以前', toLabel: '現在', items: ['甲', '乙', '丙', '丁'].map((l, i) => ({ label: l, from: 20 + i, to: 50 + i })) });
+  await V.save(process.argv[3]);
+})().catch((e) => { console.error(e); process.exit(1); });
+JS
+for a in 16:9 4:3; do
+  node "$OUT/tall.js" "$PWD" "$OUT/tall_${a%%:*}.pptx" "$a" >"$OUT/tall.log" 2>&1 || { echo "FAIL $a 高度測試建置失敗"; tail -5 "$OUT/tall.log"; exit 1; }
+  python3 scripts/visual_check.py "$OUT/tall_${a%%:*}.pptx" --gate >"$OUT/tall.txt" 2>&1 || { echo "FAIL $a 高度測試有必修"; cat "$OUT/tall.txt"; exit 1; }
+done
+grep "繪圖區" "$OUT/tall.txt" && { echo "FAIL 4:3 仍有留白提醒"; exit 1; }
+python3 - "$OUT" <<'PY' || exit 1
+import sys
+from pptx import Presentation
+def flat(shs):
+    for s in shs:
+        if s.shape_type == 6: yield from flat(s.shapes)
+        else: yield s
+def boxes(a, i, names): return [(s.top / 914400, s.height / 914400) for s in flat(Presentation(f'{sys.argv[1]}/tall_{a}.pptx').slides[i].shapes) if s.name.split('@')[0].rstrip('0123456789 -') in names or s.name in names]
+bad = []
+for i, (n, names, base) in enumerate([('卡片', ('card',), 3.4), ('對照', ('card',), 2.6), ('流程', ('step',), 3.2)]):
+    w, t = boxes(16, i, names), boxes(4, i, names)
+    if not w or not t: bad.append(f'{n}：找不到方塊'); continue
+    if max(h for _, h in w) > 4.21: bad.append(f'{n}：16:9 被拉高了 {w}')
+    if not 1.2 <= t[0][1] / w[0][1] <= 1.7: bad.append(f'{n}：4:3 高度 {t[0][1]:.2f}，16:9 是 {w[0][1]:.2f}')
+    if max(y + h for y, h in t) > 11.95: bad.append(f'{n}：4:3 壓到橫幅')
+if max(y + h for y, h in boxes(4, 3, ('card',))) > 11.95: bad.append('四張卡片：4:3 壓到橫幅')
+if max(y + h for y, h in boxes(4, 4, ('dg-lane',))) < 9: bad.append('前後差距：4:3 下半仍是空的')
+if bad: print('FAIL 4:3 區塊高度：' + '；'.join(bad)); sys.exit(1)
+print('OK 4:3 區塊高度')
+PY
 # 每個圖解類型都要有外形分類（diagram_shapes.json），且 4:3 建置不報錯
 python3 -c "
 import json

@@ -1202,8 +1202,9 @@ function matching(s, o) {
 
 // 45. 前後差距圖（啞鈴圖）：o: { items:[{label, from, to}]（≤6 項）, fromLabel:'基線', toLabel:'本法', unit:'', decimals:1, min:0, max }
 function dumbbell(s, o) {
-  const A = area(o, s), n = o.items.length, lw = o.labelW || 4.8, dw = 2.0, pad = 1.2, x0 = A.x + lw + pad, x1 = A.x + A.w - dw - pad, hh = 0.8, rh = Math.min(1.1, (A.h - hh) / n), dec = o.decimals ?? 1, u = o.unit || '';
+  const A = Object.assign({}, area(o, s)), n = o.items.length, lw = o.labelW || 4.8, dw = 2.0, pad = 1.2, x0 = A.x + lw + pad, x1 = A.x + A.w - dw - pad, hh = 0.8, tall = V.LAYOUT.bottom > 9.7, rh = Math.min(tall ? 1.8 : 1.1, (A.h - hh) / n), dec = o.decimals ?? 1, u = o.unit || '';
   const all = o.items.flatMap((t) => [t.from, t.to]), mn = o.min ?? Math.min(0, ...all), mx = o.max ?? Math.max(...all) * 1.05, px = (v) => x0 + ((v - mn) / (mx - mn)) * (x1 - x0), f = (v) => fmtN(v, dec) + u;
+  if (tall) A.y += Math.max(0, (A.h - hh - n * rh) / 2);   // 議題 #7：4:3 每列加高（最多 1.8 吋），剩下的空間上下平分；16:9 不變
   _ell(s, A.x + lw + 0.2, A.y + 0.4, 0.36, V.R('C8BFD2'), V.R('9C8FA8'), { lw: 2 }); lab(s, o.fromLabel || '基線', A.x + lw + 0.5, A.y + 0.15, 3.0, 0.5, { fontSize: 28, color: V.GRAY });   // 圖例寬度 3.0 吋：「DecisionRAG」這類 11 個英文字母在 28pt 約 2.5 吋，2.4 吋會被估成折行
   _ell(s, A.x + lw + 3.9, A.y + 0.4, 0.36, V.R('452772'), V.R('452772'), { lw: 2 }); lab(s, o.toLabel || '本法', A.x + lw + 4.2, A.y + 0.15, 3.0, 0.5, { fontSize: 28, color: V.GRAY });
   o.items.forEach((t, i) => {
