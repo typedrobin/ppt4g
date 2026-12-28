@@ -1,6 +1,6 @@
 # 修改這個技能時
 
-目前版本：v11
+目前版本：v12
 
 改封面、大綱、標題、重點句相關程式（`ppt4g.js` 的 `cover`／`outline`／`content`／`lead`、`scripts/check_deck.py`、`illus_rules.js`）後，跑 `sh maintaining/tests/smoke.sh`（v10.17 起已含 `check_cover_outline.py`；也可單獨跑 `python3 maintaining/tests/check_cover_outline.py`，約 2 分鐘）：反向測試（故意違規必須被擋下）加實際渲染量測（標題與重點句文字中心須在 x=10.00 吋、封面標題不折行），全過才算數。
 
@@ -40,4 +40,4 @@
 
 ## 版本紀錄（只留最近 1 條；公開後的完整歷史在儲存庫根目錄的 `CHANGELOG.md`）
 
-- v11：**第一個公開版本**。**改了什麼**：①內附背景圖換成沒有標誌的圓弧圖案，沒有指定配色時預設為湖水藍；②使用者的背景圖放 `assets/my_bg16b9`、`assets/my_bg4b3`，沒放就用預設圖；③純白在每種配色都維持純白；④`SKILL.md` 標題下方寫明版本；⑤版號改成整數；⑥加入 MIT 授權檔。**驗證**：完整 `smoke.sh`。**限制**：更新技能會一起移除使用者放的背景圖；外觀只在 LibreOffice 看過，沒有用 PowerPoint 開過。
+- v12：**改了什麼**：①不堆疊的面積圖補過外框線後不再被 `fix_pptx.py --check` 誤判而刪檔，放行時逐項印出，`smoke.sh` 逐項比對放行項目（#20）；②`visual_check.py` 新增必修：字超出方塊、被上層方塊蓋住、壓到洋蔥圖框線；`state`、`dataflow` 來回兩條線分開，`state`、`dataflow`、`graph` 的連線說明會自動避開（#12）；③規格檔新增選填欄位 `plan.source`，寫了但畫面上找不到就擋下，含糊的來源寫法只提醒（#8）；④內容頁 5 頁以下且資料齊全時，兩段確認合併成一次（#11）；⑤`leadEm()` 把「%」的寬度算足，圖示不再壓到重點句（#4）；⑥`check_deck.py` 新增 `--spec`，`meta.numOk` 登記過的編號不再警告（#5）；⑦`colors.md` 成本色碼更正，並逐格比對（#27）；⑧配色清單統一從 `themes.json` 讀，新增配色、版面、圖解的步驟說明放在 `docs/`（#19）。**驗證**：各項新增測試；完整 `smoke.sh`。**限制**：外觀只在 LibreOffice 看過，沒有用 PowerPoint 開過；切字檢查只比對矩形、圓角矩形與橢圓，沒有中文字型的環境可能誤判；短簡報合併確認只有文字規則，還沒用真實簡報走過；含「%」的重點句可用字數略減；沒帶 `--spec` 時編號照樣警告。
