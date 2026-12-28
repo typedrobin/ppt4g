@@ -1,0 +1,46 @@
+name: release
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  notes:
+    name: 發行公告寫齊了，也沒有行話
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # 要和 main 比較，才知道這個 PR 改了什麼
+      - run: |
+          python3 -m unittest discover -s release
+          python3 release/notes.py check
+      - name: 改了技能就要附說明；發布 PR 要清掉小檔案
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: python3 release/notes.py pr "origin/$BASE"
+  release:
+    if: github.event_name == 'push'
+    needs: notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # 要看得到以前的版本，才列得出這一版的 PR
+      - name: 打包；版本是新的就發布，發布頁和 RELEASE_NOTES.md 一致
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          V=$(grep -m1 '^目前版本：' ppt4g/maintaining/maintaining.md | sed 's/^目前版本：//')
+          N=$(find ppt4g -type f | wc -l)
+          echo "版本 $V，檔案數 $N"
+          [ "$N" -le 99 ]
+          zip -qr "ppt4g_$V.zip" ppt4g
+          python3 release/notes.py publish "ppt4g_$V.zip"

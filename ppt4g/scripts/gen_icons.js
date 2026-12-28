@@ -1,0 +1,16 @@
+// 用法：node scripts/gen_icons.js  → 重新產生 assets/icons_png.json（{ 名稱: base64 PNG }，白色圖案，128px 調色盤 PNG；畫面上只顯示約 0.4 吋，約為 256px 全彩的 1/3 大小）與 assets/icons_svg.json
+// v9.2 起 PNG 也合併成單一 JSON（不再有 assets/icons/*.png）；此腳本需要 sharp、react-icons，改成輸出 JSON 的部分未在無網路環境實際執行過
+const React = require('react'), RDS = require('react-dom/server'), sharp = require('sharp');
+const fa = require('react-icons/fa'), path = require('path'), fs = require('fs');
+const outPng = path.join(__dirname, '..', 'assets', 'icons_png.json'), pngs = {};   // PNG 版（白色，base64）合併成單一 JSON
+const outSvg = path.join(__dirname, '..', 'assets', 'icons_svg.json'), svgs = {};   // 向量版（白色）合併成單一 JSON（技能包檔案數有上限），存檔後由 enhance_pptx.py 加成 SVG 備援；--svg-only 只重產向量版
+const names = ['FaSearch','FaSearchPlus','FaBookOpen','FaBook','FaFileAlt','FaFolderOpen','FaDatabase','FaServer','FaCloud','FaCogs','FaCog','FaTools','FaWrench','FaPuzzlePiece','FaLayerGroup','FaSitemap','FaProjectDiagram','FaRoute','FaCodeBranch','FaCode','FaTerminal','FaRobot','FaBrain','FaLightbulb','FaBolt','FaRocket','FaFlagCheckered','FaTrophy','FaStar','FaCheckCircle','FaCheck','FaTimesCircle','FaBan','FaExclamationTriangle','FaExclamationCircle','FaInfoCircle','FaQuestionCircle','FaShieldAlt','FaLock','FaKey','FaUserShield','FaUsers','FaUser','FaBuilding','FaGlobe','FaChartLine','FaChartBar','FaChartPie','FaTachometerAlt','FaBalanceScale','FaCalculator','FaClock','FaHourglassHalf','FaCalendarAlt','FaSyncAlt','FaSlidersH','FaFilter','FaCompress','FaExpand','FaCopy','FaTags','FaTag','FaBookmark','FaListUl','FaListOl','FaClipboardList','FaClipboardCheck','FaQuoteRight','FaComments','FaComment','FaEnvelope','FaLink','FaLocationArrow','FaMapMarkerAlt','FaFeatherAlt','FaLeaf','FaHeart','FaThumbsUp','FaDollarSign','FaCoins','FaShoppingCart','FaMobileAlt','FaDesktop','FaLaptopCode','FaNetworkWired','FaMicrochip','FaFlask','FaGraduationCap','FaHandshake','FaBullseye','FaCompass','FaEye','FaPlay','FaArrowRight','FaBriefcase','FaMoneyBillWave','FaCreditCard','FaPiggyBank','FaStore','FaGift','FaPercent','FaIndustry','FaTruck','FaBoxOpen','FaWarehouse','FaPlane','FaCar','FaRecycle','FaHospital','FaHeartbeat','FaPills','FaHome','FaUtensils','FaTint','FaSun','FaPhone','FaBullhorn','FaChalkboardTeacher','FaPen','FaCamera','FaVideo','FaNewspaper','FaThLarge','FaCompressArrowsAlt','FaCube','FaGavel','FaFire','FaArrowUp','FaArrowDown'];
+(async () => { let n = 0;
+  for (const k of names) { if (!fa[k]) { console.log('MISSING', k); continue; }
+    const svg = RDS.renderToStaticMarkup(React.createElement(fa[k], { color: '#FFFFFF', size: 256 }));
+    svgs[k] = ((/xmlns=/.test(svg) ? svg : svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')).replace(/currentColor/g, '#FFFFFF').replace(/\sstyle="[^"]*"/, ''));
+    if (process.argv.includes('--svg-only')) { n++; continue; }
+    const buf = await sharp(Buffer.from(svg)).resize(128, 128, { fit: 'contain', background: { r:0,g:0,b:0,alpha:0 } }).png({ palette: true, colors: 16, dither: 0, compressionLevel: 9, effort: 10 }).toBuffer(); pngs[k] = buf.toString('base64'); n++; }
+  fs.writeFileSync(outSvg, JSON.stringify(svgs));
+  if (!process.argv.includes('--svg-only')) fs.writeFileSync(outPng, JSON.stringify(pngs));
+  console.log('icons:', n); })();

@@ -1,0 +1,635 @@
+{
+ "葡萄紫": {
+  "hue": 304.8,
+  "roles": {
+   "primary": {
+    "main": "1D0934",
+    "tint": "E9DEFF",
+    "dk": "1B0D2E"
+   },
+   "core": {
+    "main": "4D2472",
+    "tint": "EBDEFD",
+    "dk": "472965"
+   },
+   "contrast": {
+    "main": "A9A6FA",
+    "tint": "DDDEFF",
+    "dk": "433E79",
+    "ink": "211D27",
+    "circle": "433E79",
+    "num": "433E79"
+   },
+   "method": {
+    "main": "2BA18F",
+    "tint": "C5EFE6",
+    "dk": "0E5349",
+    "ink": "211D27",
+    "num": "0E5349"
+   },
+   "neutral": {
+    "main": "C0BBC8",
+    "tint": "E4DEEC",
+    "dk": "49464F",
+    "ink": "211D27",
+    "circle": "49464F",
+    "num": "49464F"
+   },
+   "result": {
+    "main": "016F82",
+    "tint": "C4EDF7",
+    "dk": "01515F"
+   },
+   "risk": {
+    "main": "E75623",
+    "tint": "FDD8CC",
+    "dk": "7E2B0E",
+    "ink": "211D27",
+    "num": "7E2B0E"
+   },
+   "cost": {
+    "main": "84663C",
+    "tint": "F7E9D6",
+    "dk": "402C0C"
+   },
+   "highlight": {
+    "main": "E9A034",
+    "tint": "FFE7CB",
+    "dk": "6B4300",
+    "ink": "1F1F1F"
+   }
+  },
+  "base": {
+   "title": "1D0934",
+   "text": "211D27",
+   "caption": "66606F",
+   "border": "CEC7D8",
+   "card": "EBDEFD",
+   "tableHead": "CEB9E9"
+  },
+  "bg": {
+   "shadow": "1D0934",
+   "mid": "AB73E4"
+  },
+  "chart": [
+   "1D0934",
+   "4D2472",
+   "A9A6FA",
+   "CEB9E9",
+   "016F82"
+  ]
+ },
+ "海軍藍": {
+  "hue": 249.5,
+  "roles": {
+   "primary": {
+    "main": "01172A",
+    "tint": "CFE8FF",
+    "dk": "041524"
+   },
+   "core": {
+    "main": "0D3F6A",
+    "tint": "CBE4FF",
+    "dk": "1C3F61"
+   },
+   "contrast": {
+    "main": "39C4DF",
+    "tint": "C4EDF7",
+    "dk": "09515E",
+    "ink": "182029",
+    "circle": "09515E",
+    "num": "09515E"
+   },
+   "method": {
+    "main": "8C79E0",
+    "tint": "E0DDFE",
+    "dk": "4B3B86",
+    "ink": "182029",
+    "num": "4B3B86"
+   },
+   "neutral": {
+    "main": "B4BFCA",
+    "tint": "D7E3EE",
+    "dk": "414950",
+    "ink": "182029",
+    "circle": "414950",
+    "num": "414950"
+   },
+   "result": {
+    "main": "016F82",
+    "tint": "C4EDF7",
+    "dk": "01515F"
+   },
+   "risk": {
+    "main": "E75623",
+    "tint": "FDD8CC",
+    "dk": "7E2B0E",
+    "ink": "182029",
+    "num": "7E2B0E"
+   },
+   "cost": {
+    "main": "84663C",
+    "tint": "F7E9D6",
+    "dk": "402C0C"
+   },
+   "highlight": {
+    "main": "E9A034",
+    "tint": "FFE7CB",
+    "dk": "6B4300",
+    "ink": "1F1F1F"
+   }
+  },
+  "base": {
+   "title": "01172A",
+   "text": "182029",
+   "caption": "596571",
+   "border": "BFCCDB",
+   "card": "CBE4FF",
+   "tableHead": "A2C8F0"
+  },
+  "bg": {
+   "shadow": "01172A",
+   "mid": "2896F5"
+  },
+  "chart": [
+   "01172A",
+   "0D3F6A",
+   "39C4DF",
+   "A2C8F0",
+   "016F82"
+  ]
+ },
+ "湖水藍": {
+  "hue": 195.1,
+  "roles": {
+   "primary": {
+    "main": "021B19",
+    "tint": "CAE9E5",
+    "dk": "061A18"
+   },
+   "core": {
+    "main": "144646",
+    "tint": "C3EFEE",
+    "dk": "204444"
+   },
+   "contrast": {
+    "main": "3BC4E0",
+    "tint": "C4EDF7",
+    "dk": "0A515E",
+    "ink": "142222",
+    "circle": "0A515E",
+    "num": "0A515E"
+   },
+   "method": {
+    "main": "8C79E0",
+    "tint": "E0DDFE",
+    "dk": "4B3B86",
+    "ink": "142222",
+    "num": "4B3B86"
+   },
+   "neutral": {
+    "main": "B0C2C2",
+    "tint": "D3E6E6",
+    "dk": "3E4A4A",
+    "ink": "142222",
+    "circle": "3E4A4A",
+    "num": "3E4A4A"
+   },
+   "result": {
+    "main": "016F82",
+    "tint": "C4EDF7",
+    "dk": "01515F"
+   },
+   "risk": {
+    "main": "E75623",
+    "tint": "FDD8CC",
+    "dk": "7E2B0E",
+    "ink": "142222",
+    "num": "7E2B0E"
+   },
+   "cost": {
+    "main": "84663C",
+    "tint": "F7E9D6",
+    "dk": "402C0C"
+   },
+   "highlight": {
+    "main": "E9A034",
+    "tint": "FFE7CB",
+    "dk": "6B4300",
+    "ink": "1F1F1F"
+   }
+  },
+  "base": {
+   "title": "021B19",
+   "text": "142222",
+   "caption": "536868",
+   "border": "B9D0CF",
+   "card": "C3EFEE",
+   "tableHead": "8DD3D2"
+  },
+  "bg": {
+   "shadow": "021B19",
+   "mid": "2CA5A5"
+  },
+  "chart": [
+   "021B19",
+   "144646",
+   "3BC4E0",
+   "8DD3D2",
+   "016F82"
+  ]
+ },
+ "森林綠": {
+  "hue": 148.0,
+  "roles": {
+   "primary": {
+    "main": "002202",
+    "tint": "D3EDD2",
+    "dk": "051F06"
+   },
+   "core": {
+    "main": "09511F",
+    "tint": "D1EDD4",
+    "dk": "1D4E27"
+   },
+   "contrast": {
+    "main": "1CA193",
+    "tint": "C4EFE8",
+    "dk": "05544C",
+    "ink": "19221A",
+    "num": "05544C"
+   },
+   "method": {
+    "main": "570C66",
+    "tint": "F2DBF8",
+    "dk": "4F195A"
+   },
+   "neutral": {
+    "main": "B6C1B7",
+    "tint": "DAE5DB",
+    "dk": "434A43",
+    "ink": "19221A",
+    "circle": "434A43",
+    "num": "434A43"
+   },
+   "result": {
+    "main": "016F82",
+    "tint": "C4EDF7",
+    "dk": "01515F"
+   },
+   "risk": {
+    "main": "E75623",
+    "tint": "FDD8CC",
+    "dk": "7E2B0E",
+    "ink": "19221A",
+    "num": "7E2B0E"
+   },
+   "cost": {
+    "main": "84663C",
+    "tint": "F7E9D6",
+    "dk": "402C0C"
+   },
+   "highlight": {
+    "main": "E9A034",
+    "tint": "FFE7CB",
+    "dk": "6B4300",
+    "ink": "1F1F1F"
+   }
+  },
+  "base": {
+   "title": "002202",
+   "text": "19221A",
+   "caption": "5A675B",
+   "border": "C0CFC2",
+   "card": "D1EDD4",
+   "tableHead": "A6D1AB"
+  },
+  "bg": {
+   "shadow": "002202",
+   "mid": "30AD51"
+  },
+  "chart": [
+   "002202",
+   "09511F",
+   "1CA193",
+   "A6D1AB",
+   "016F82"
+  ]
+ },
+ "橄欖金": {
+  "hue": 91.8,
+  "roles": {
+   "primary": {
+    "main": "221903",
+    "tint": "ECE0C4",
+    "dk": "1E1706"
+   },
+   "core": {
+    "main": "4F4113",
+    "tint": "EFE4C3",
+    "dk": "4C4120"
+   },
+   "contrast": {
+    "main": "82C1A2",
+    "tint": "CBEFDC",
+    "dk": "23523D",
+    "ink": "231F14",
+    "circle": "23523D",
+    "num": "23523D"
+   },
+   "method": {
+    "main": "9477DD",
+    "tint": "E3DCFD",
+    "dk": "503983",
+    "ink": "231F14",
+    "num": "503983"
+   },
+   "neutral": {
+    "main": "C2BEB0",
+    "tint": "E5E1D3",
+    "dk": "4A483E",
+    "ink": "231F14",
+    "circle": "4A483E",
+    "num": "4A483E"
+   },
+   "result": {
+    "main": "016F82",
+    "tint": "C4EDF7",
+    "dk": "01515F"
+   },
+   "risk": {
+    "main": "E75623",
+    "tint": "FDD8CC",
+    "dk": "7E2B0E",
+    "ink": "231F14",
+    "num": "7E2B0E"
+   },
+   "cost": {
+    "main": "84663C",
+    "tint": "F7E9D6",
+    "dk": "402C0C"
+   },
+   "highlight": {
+    "main": "D8A100",
+    "tint": "FAE9CA",
+    "dk": "634800",
+    "ink": "1F1F1F"
+   }
+  },
+  "base": {
+   "title": "221903",
+   "text": "231F14",
+   "caption": "686353",
+   "border": "D0CAB9",
+   "card": "EFE4C3",
+   "tableHead": "D4C390"
+  },
+  "bg": {
+   "shadow": "221903",
+   "mid": "AC8F2C"
+  },
+  "chart": [
+   "221903",
+   "4F4113",
+   "82C1A2",
+   "D4C390",
+   "016F82"
+  ]
+ },
+ "陶土橘": {
+  "hue": 41.7,
+  "roles": {
+   "primary": {
+    "main": "421102",
+    "tint": "FDD8CC",
+    "dk": "3A1408"
+   },
+   "core": {
+    "main": "91380E",
+    "tint": "FDDCD0",
+    "dk": "773316"
+   },
+   "contrast": {
+    "main": "F4918E",
+    "tint": "FED6D4",
+    "dk": "732F2F",
+    "ink": "281C18",
+    "circle": "732F2F",
+    "num": "732F2F"
+   },
+   "method": {
+    "main": "282D74",
+    "tint": "D9E0FD",
+    "dk": "282E66"
+   },
+   "neutral": {
+    "main": "CABAB4",
+    "tint": "EEDDD7",
+    "dk": "504541",
+    "ink": "281C18",
+    "circle": "504541",
+    "num": "504541"
+   },
+   "result": {
+    "main": "016F82",
+    "tint": "C4EDF7",
+    "dk": "01515F"
+   },
+   "risk": {
+    "main": "E75623",
+    "tint": "FDD8CC",
+    "dk": "7E2B0E",
+    "ink": "281C18",
+    "num": "7E2B0E"
+   },
+   "cost": {
+    "main": "76784D",
+    "tint": "ECEDD7",
+    "dk": "32330E"
+   },
+   "highlight": {
+    "main": "C9A800",
+    "tint": "F4ECCA",
+    "dk": "5C4C00",
+    "ink": "1F1F1F"
+   }
+  },
+  "base": {
+   "title": "421102",
+   "text": "281C18",
+   "caption": "705F58",
+   "border": "DAC6BE",
+   "card": "FDDCD0",
+   "tableHead": "ECB6A1"
+  },
+  "bg": {
+   "shadow": "421102",
+   "mid": "E56731"
+  },
+  "chart": [
+   "421102",
+   "91380E",
+   "F4918E",
+   "ECB6A1",
+   "016F82"
+  ]
+ },
+ "石榴紅": {
+  "hue": 355.1,
+  "roles": {
+   "primary": {
+    "main": "2E011A",
+    "tint": "FED9E8",
+    "dk": "270517"
+   },
+   "core": {
+    "main": "933861",
+    "tint": "FED9E6",
+    "dk": "742E4D"
+   },
+   "contrast": {
+    "main": "CC81BC",
+    "tint": "F9DAF1",
+    "dk": "69345F",
+    "ink": "271B20",
+    "circle": "69345F",
+    "num": "69345F"
+   },
+   "method": {
+    "main": "5F055B",
+    "tint": "F7DAF3",
+    "dk": "581954"
+   },
+   "neutral": {
+    "main": "C9B9BE",
+    "tint": "EDDCE1",
+    "dk": "4F4448",
+    "ink": "271B20",
+    "circle": "4F4448",
+    "num": "4F4448"
+   },
+   "result": {
+    "main": "2F62AC",
+    "tint": "D1E3FD",
+    "dk": "20477F"
+   },
+   "risk": {
+    "main": "E75623",
+    "tint": "FDD8CC",
+    "dk": "7E2B0E",
+    "ink": "271B20",
+    "num": "7E2B0E"
+   },
+   "cost": {
+    "main": "84663C",
+    "tint": "F7E9D6",
+    "dk": "402C0C"
+   },
+   "highlight": {
+    "main": "E9A034",
+    "tint": "FFE7CB",
+    "dk": "6B4300",
+    "ink": "1F1F1F"
+   }
+  },
+  "base": {
+   "title": "2E011A",
+   "text": "271B20",
+   "caption": "705E64",
+   "border": "D9C4CB",
+   "card": "FED9E6",
+   "tableHead": "EAB2C6"
+  },
+  "bg": {
+   "shadow": "2E011A",
+   "mid": "DF5E97"
+  },
+  "chart": [
+   "2E011A",
+   "933861",
+   "CC81BC",
+   "EAB2C6",
+   "2F62AC"
+  ]
+ },
+ "石墨灰": {
+  "hue": 89.9,
+  "roles": {
+   "primary": {
+    "main": "1B1B1B",
+    "tint": "E1E1E1",
+    "dk": "1B1B1B"
+   },
+   "core": {
+    "main": "424242",
+    "tint": "E1E1E1",
+    "dk": "404040"
+   },
+   "contrast": {
+    "main": "9E9E9E",
+    "tint": "E1E1E1",
+    "dk": "454545",
+    "ink": "1F1F1F",
+    "circle": "454545",
+    "num": "454545"
+   },
+   "method": {
+    "main": "5F87E7",
+    "tint": "D4E2FD",
+    "dk": "274288",
+    "ink": "1F1F1F",
+    "num": "274288"
+   },
+   "neutral": {
+    "main": "BEBEBE",
+    "tint": "E1E1E1",
+    "dk": "454545",
+    "ink": "1F1F1F",
+    "circle": "454545",
+    "num": "454545"
+   },
+   "result": {
+    "main": "016F82",
+    "tint": "C4EDF7",
+    "dk": "01515F"
+   },
+   "risk": {
+    "main": "E75623",
+    "tint": "FDD8CC",
+    "dk": "7E2B0E",
+    "ink": "1F1F1F",
+    "num": "7E2B0E"
+   },
+   "cost": {
+    "main": "84663C",
+    "tint": "F7E9D6",
+    "dk": "402C0C"
+   },
+   "highlight": {
+    "main": "E9A034",
+    "tint": "FFE7CB",
+    "dk": "6B4300",
+    "ink": "1F1F1F"
+   }
+  },
+  "base": {
+   "title": "1B1B1B",
+   "text": "1F1F1F",
+   "caption": "636363",
+   "border": "CACACA",
+   "card": "E1E1E1",
+   "tableHead": "C4C4C4"
+  },
+  "bg": {
+   "shadow": "1B1B1B",
+   "mid": "929292"
+  },
+  "chart": [
+   "1B1B1B",
+   "424242",
+   "9E9E9E",
+   "C4C4C4",
+   "016F82"
+  ]
+ }
+}

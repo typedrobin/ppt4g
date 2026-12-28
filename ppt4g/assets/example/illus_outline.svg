@@ -1,0 +1,32 @@
+<svg viewBox="0 0 500 560" width="500" height="560">
+  <!-- 大綱頁情境插圖範例：路標與三個方向牌（今天的大綱要走哪幾站），遠處有旗子（目標）。只寫圖形；手繪風格由 scripts/svg2png.js 自動加上。 -->
+  <g class="fill">
+    <path d="M30 478 C110 430 200 436 262 452 C340 470 420 446 474 424 L474 530 L30 530 Z" fill="#EAE6FA"/>
+    <path d="M214 530 C190 500 300 488 262 452 C246 440 268 424 258 404 L298 404 C310 430 292 440 306 456 C330 480 290 500 330 530 Z" fill="#F3E9EF"/>
+    <rect x="236" y="116" width="26" height="372" rx="8" fill="#D79BC6"/>
+    <path d="M196 136 L326 136 L358 168 L326 200 L196 200 Z" fill="#FBE6F2"/>
+    <path d="M300 222 L170 222 L138 254 L170 286 L300 286 Z" fill="#DDF3EE"/>
+    <path d="M196 308 L326 308 L358 340 L326 372 L196 372 Z" fill="#FFF4D6"/>
+    <path d="M66 96 C64 74 98 66 110 84 C124 64 160 72 156 96 C178 96 178 122 154 122 L84 122 C58 122 54 96 66 96 Z" fill="#EAE6FA"/>
+  </g>
+  <g class="line">
+    <path d="M30 478 C110 430 200 436 262 452 C340 470 420 446 474 424" stroke-width="7"/>
+    <path d="M214 530 C190 500 300 488 262 452 C246 440 268 424 258 404" stroke="#9C3D99" stroke-width="5"/>
+    <path d="M330 530 C290 500 330 480 306 456 C292 440 310 430 298 404" stroke="#9C3D99" stroke-width="5"/>
+    <rect x="236" y="116" width="26" height="372" rx="8" stroke-width="8"/>
+    <path d="M196 136 L326 136 L358 168 L326 200 L196 200 Z" stroke-width="7"/>
+    <path d="M300 222 L170 222 L138 254 L170 286 L300 286 Z" stroke-width="7"/>
+    <path d="M196 308 L326 308 L358 340 L326 372 L196 372 Z" stroke-width="7"/>
+    <path d="M218 168 L304 168" stroke="#9C3D99" stroke-width="5"/>
+    <path d="M196 254 L282 254" stroke="#9C3D99" stroke-width="5"/>
+    <path d="M218 340 L304 340" stroke="#9C3D99" stroke-width="5"/>
+    <circle cx="249" cy="104" r="12" fill="#FFC857" stroke-width="5"/>
+    <path d="M66 96 C64 74 98 66 110 84 C124 64 160 72 156 96 C178 96 178 122 154 122 L84 122 C58 122 54 96 66 96 Z" stroke-width="6"/>
+    <circle cx="404" cy="92" r="30" fill="#FFC857" stroke-width="6"/>
+    <path d="M404 40 L404 52 M404 132 L404 144 M352 92 L364 92 M444 92 L456 92" stroke="#D05CA8" stroke-width="6"/>
+    <path d="M412 402 L412 346" stroke-width="6"/>
+    <path d="M412 346 L452 360 L412 376 Z" fill="#D05CA8" stroke-width="5"/>
+    <path d="M70 330 L78 350 L98 358 L78 366 L70 386 L62 366 L42 358 L62 350 Z" fill="#FFC857" stroke-width="4"/>
+    <path d="M440 250 L446 264 L460 270 L446 276 L440 290 L434 276 L420 270 L434 264 Z" fill="#FFC857" stroke-width="4"/>
+  </g>
+</svg>

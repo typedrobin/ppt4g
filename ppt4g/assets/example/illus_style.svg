@@ -1,0 +1,24 @@
+<svg viewBox="0 0 500 560" width="500" height="560">
+  <!-- 手繪插圖範本（簡寫）：信封加時鐘（信很快就有人回）。只寫圖形；抖動濾鏡、色塊偏移、圓頭由 scripts/svg2png.js 自動加上。
+       fill 層＝淡底色塊；line 層＝線稿（預設 stroke #452772，元素可自帶 stroke／fill／stroke-width 4–9）。背景透明、不放文字。只用 ppt4g 色盤。 -->
+  <g class="fill">
+    <path d="M60 210 L390 210 L390 440 L60 440 Z" fill="#EAE6FA"/>
+    <path d="M60 210 L225 340 L390 210 Z" fill="#FBE6F2"/>
+    <path d="M370 90 C426 90 466 130 466 186 C466 242 426 282 370 282 C314 282 274 242 274 186 C274 130 314 90 370 90 Z" fill="#FFF4D6"/>
+  </g>
+  <g class="line">
+    <path d="M268 210 L60 210 L60 440 L390 440 L390 292" stroke-width="8"/>
+    <path d="M60 210 L225 340 L304 278" stroke-width="7"/>
+    <path d="M60 440 L176 306" stroke="#9C3D99" stroke-width="5"/>
+    <path d="M390 440 L276 306" stroke="#9C3D99" stroke-width="5"/>
+    <path d="M370 90 C426 90 466 130 466 186 C466 242 426 282 370 282 C314 282 274 242 274 186 C274 130 314 90 370 90 Z" stroke-width="8"/>
+    <path d="M370 186 L370 128" stroke-width="8"/>
+    <path d="M370 186 L412 206" stroke="#9C3D99" stroke-width="8"/>
+    <circle cx="370" cy="186" r="8" fill="#452772" stroke-width="4"/>
+    <path d="M370 106 L370 114 M446 186 L438 186 M370 266 L370 258 M294 186 L302 186" stroke-width="5"/>
+    <path d="M20 270 L44 270 M8 325 L42 325 M20 380 L44 380" stroke="#D05CA8" stroke-width="7"/>
+    <path d="M120 100 L128 120 L148 128 L128 136 L120 156 L112 136 L92 128 L112 120 Z" fill="#FFC857" stroke-width="4"/>
+    <path d="M204 60 L210 75 L225 81 L210 87 L204 102 L198 87 L183 81 L198 75 Z" fill="#FFC857" stroke-width="4"/>
+    <path d="M440 480 L445 492 L457 497 L445 502 L440 514 L435 502 L423 497 L435 492 Z" fill="#FFC857" stroke-width="4"/>
+  </g>
+</svg>

@@ -1,0 +1,1103 @@
+{
+ "net": {
+  "type": "diagram",
+  "kind": "net",
+  "left": [
+   {
+    "label": "使用者"
+   },
+   {
+    "label": "合作夥伴"
+   }
+  ],
+  "center": {
+   "label": "API 閘道"
+  },
+  "right": [
+   {
+    "label": "訂單服務"
+   },
+   {
+    "label": "庫存服務"
+   }
+  ]
+ },
+ "sync": {
+  "type": "diagram",
+  "kind": "sync",
+  "left": [
+   {
+    "label": "總部系統"
+   }
+  ],
+  "center": {
+   "label": "同步引擎"
+  },
+  "right": [
+   {
+    "label": "分店系統"
+   }
+  ]
+ },
+ "hub": {
+  "type": "diagram",
+  "kind": "hub",
+  "center": {
+   "label": "平台"
+  },
+  "spokes": [
+   {
+    "label": "資料"
+   },
+   {
+    "label": "模型"
+   },
+   {
+    "label": "應用"
+   },
+   {
+    "label": "治理"
+   }
+  ]
+ },
+ "stack": {
+  "type": "diagram",
+  "kind": "stack",
+  "layers": [
+   {
+    "label": "應用層",
+    "items": [
+     "客服",
+     "行銷"
+    ]
+   },
+   {
+    "label": "模型層",
+    "items": [
+     "語言模型",
+     "檢索"
+    ]
+   },
+   {
+    "label": "資料層",
+    "items": [
+     "文件庫",
+     "知識圖譜"
+    ]
+   }
+  ]
+ },
+ "tree": {
+  "type": "diagram",
+  "kind": "tree",
+  "root": {
+   "label": "策略",
+   "children": [
+    {
+     "label": "產品"
+    },
+    {
+     "label": "市場"
+    }
+   ]
+  }
+ },
+ "pyramid": {
+  "type": "diagram",
+  "kind": "pyramid",
+  "levels": [
+   {
+    "label": "願景"
+   },
+   {
+    "label": "策略"
+   },
+   {
+    "label": "執行"
+   }
+  ]
+ },
+ "onion": {
+  "type": "diagram",
+  "kind": "onion",
+  "rings": [
+   "外部環境",
+   "組織",
+   "團隊",
+   "核心任務"
+  ]
+ },
+ "anatomy": {
+  "type": "diagram",
+  "kind": "anatomy",
+  "title": "裝置",
+  "parts": [
+   {
+    "x": 0.1,
+    "y": 0.1,
+    "w": 0.5,
+    "h": 0.5,
+    "label": "主體"
+   }
+  ],
+  "callouts": [
+   {
+    "label": "重點",
+    "part": 0
+   }
+  ]
+ },
+ "journey": {
+  "type": "diagram",
+  "kind": "journey",
+  "stages": [
+   {
+    "label": "查詢",
+    "pain": "找不到",
+    "fix": "統一入口"
+   },
+   {
+    "label": "申請",
+    "pain": "流程長",
+    "fix": "線上簽核"
+   }
+  ]
+ },
+ "stairs": {
+  "type": "diagram",
+  "kind": "stairs",
+  "steps": [
+   {
+    "label": "起步"
+   },
+   {
+    "label": "成長"
+   },
+   {
+    "label": "成熟"
+   }
+  ]
+ },
+ "cycle": {
+  "type": "diagram",
+  "kind": "cycle",
+  "steps": [
+   {
+    "label": "規劃"
+   },
+   {
+    "label": "執行"
+   },
+   {
+    "label": "檢討"
+   }
+  ]
+ },
+ "balance": {
+  "type": "diagram",
+  "kind": "balance",
+  "left": {
+   "title": "速度",
+   "items": [
+    "上線快",
+    "成本低"
+   ]
+  },
+  "right": {
+   "title": "品質",
+   "items": [
+    "穩定",
+    "可維護"
+   ]
+  }
+ },
+ "quadrant": {
+  "type": "diagram",
+  "kind": "quadrant",
+  "xLabel": "難度",
+  "yLabel": "效益",
+  "cells": [
+   {
+    "title": "優先做"
+   },
+   {
+    "title": "排程做"
+   },
+   {
+    "title": "順手做"
+   },
+   {
+    "title": "先放下"
+   }
+  ]
+ },
+ "swimlane": {
+  "type": "diagram",
+  "kind": "swimlane",
+  "lanes": [
+   {
+    "label": "業務"
+   },
+   {
+    "label": "工程"
+   }
+  ],
+  "steps": [
+   {
+    "lane": 0,
+    "label": "提出需求"
+   },
+   {
+    "lane": 1,
+    "label": "評估開發"
+   },
+   {
+    "lane": 0,
+    "label": "驗收"
+   }
+  ]
+ },
+ "venn": {
+  "type": "diagram",
+  "kind": "venn",
+  "sets": [
+   {
+    "label": "技術"
+   },
+   {
+    "label": "商業"
+   }
+  ],
+  "center": "可行方案"
+ },
+ "roadmap": {
+  "type": "diagram",
+  "kind": "roadmap",
+  "phases": [
+   "Q1",
+   "Q2",
+   "Q3"
+  ],
+  "tracks": [
+   {
+    "label": "產品",
+    "bars": [
+     {
+      "from": 0,
+      "to": 1,
+      "label": "圖解類型"
+     }
+    ]
+   }
+  ]
+ },
+ "flywheel": {
+  "type": "diagram",
+  "kind": "flywheel",
+  "steps": [
+   {
+    "label": "內容"
+   },
+   {
+    "label": "流量"
+   },
+   {
+    "label": "收益"
+   }
+  ]
+ },
+ "decision": {
+  "type": "diagram",
+  "kind": "decision",
+  "question": "需要即時回應嗎？",
+  "branches": [
+   {
+    "tag": "是",
+    "label": "串流"
+   },
+   {
+    "tag": "否",
+    "label": "批次"
+   }
+  ]
+ },
+ "kpi": {
+  "type": "diagram",
+  "kind": "kpi",
+  "tiles": [
+   {
+    "num": "80%",
+    "label": "效率提升"
+   },
+   {
+    "num": "3 倍",
+    "label": "產出"
+   },
+   {
+    "num": "-40%",
+    "label": "成本"
+   }
+  ]
+ },
+ "transform": {
+  "type": "diagram",
+  "kind": "transform",
+  "before": {
+   "title": "現況",
+   "items": [
+    "各自為政",
+    "重複作業"
+   ]
+  },
+  "after": {
+   "title": "目標",
+   "items": [
+    "統一平台",
+    "自動化"
+   ]
+  }
+ },
+ "mindmap": {
+  "type": "diagram",
+  "kind": "mindmap",
+  "center": "主題",
+  "branches": [
+   {
+    "label": "面向一",
+    "kids": [
+     "要點"
+    ]
+   },
+   {
+    "label": "面向二",
+    "kids": [
+     "要點"
+    ]
+   }
+  ]
+ },
+ "honeycomb": {
+  "type": "diagram",
+  "kind": "honeycomb",
+  "cells": [
+   {
+    "label": "速度"
+   },
+   {
+    "label": "品質"
+   },
+   {
+    "label": "成本"
+   }
+  ]
+ },
+ "bridge": {
+  "type": "diagram",
+  "kind": "bridge",
+  "from": {
+   "label": "現況"
+  },
+  "to": {
+   "label": "目標"
+  },
+  "steps": [
+   "盤點",
+   "整合"
+  ]
+ },
+ "process": {
+  "type": "diagram",
+  "kind": "process",
+  "steps": [
+   {
+    "label": "蒐集"
+   },
+   {
+    "label": "分析"
+   },
+   {
+    "label": "決策"
+   }
+  ]
+ },
+ "timelineV": {
+  "type": "diagram",
+  "kind": "timelineV",
+  "items": [
+   {
+    "label": "2025",
+    "body": "啟動"
+   },
+   {
+    "label": "2026",
+    "body": "擴大"
+   }
+  ]
+ },
+ "gantt": {
+  "type": "diagram",
+  "kind": "gantt",
+  "periods": [
+   "1月",
+   "2月",
+   "3月"
+  ],
+  "tasks": [
+   {
+    "label": "設計",
+    "from": 0,
+    "to": 1
+   },
+   {
+    "label": "開發",
+    "from": 1,
+    "to": 3
+   }
+  ]
+ },
+ "org": {
+  "type": "diagram",
+  "kind": "org",
+  "root": {
+   "name": "總監",
+   "title": "CTO",
+   "children": [
+    {
+     "name": "經理",
+     "title": "工程"
+    }
+   ]
+  }
+ },
+ "swot": {
+  "type": "diagram",
+  "kind": "swot",
+  "S": [
+   "技術強"
+  ],
+  "W": [
+   "人力少"
+  ],
+  "O": [
+   "市場大"
+  ],
+  "T": [
+   "競爭多"
+  ]
+ },
+ "fishbone": {
+  "type": "diagram",
+  "kind": "fishbone",
+  "effect": "交期延誤",
+  "causes": [
+   {
+    "label": "人員",
+    "items": [
+     "訓練不足"
+    ]
+   },
+   {
+    "label": "流程",
+    "items": [
+     "簽核太多"
+    ]
+   },
+   {
+    "label": "工具",
+    "items": [
+     "系統分散"
+    ]
+   },
+   {
+    "label": "環境",
+    "items": [
+     "需求變動"
+    ]
+   }
+  ]
+ },
+ "waterfall": {
+  "type": "diagram",
+  "kind": "waterfall",
+  "items": [
+   {
+    "label": "年初",
+    "value": 100,
+    "total": true
+   },
+   {
+    "label": "新增",
+    "value": 30
+   },
+   {
+    "label": "流失",
+    "value": -20
+   },
+   {
+    "label": "年底",
+    "value": 110,
+    "total": true
+   }
+  ]
+ },
+ "radar": {
+  "type": "diagram",
+  "kind": "radar",
+  "axes": [
+   "速度",
+   "品質",
+   "成本",
+   "彈性",
+   "安全"
+  ],
+  "series": [
+   {
+    "name": "方案 A",
+    "values": [
+     3,
+     4,
+     2,
+     5,
+     4
+    ]
+   }
+  ]
+ },
+ "sequence": {
+  "type": "diagram",
+  "kind": "sequence",
+  "actors": [
+   "用戶",
+   "前端",
+   "後端"
+  ],
+  "messages": [
+   {
+    "from": 0,
+    "to": 1,
+    "label": "送出請求"
+   },
+   {
+    "from": 1,
+    "to": 2,
+    "label": "呼叫 API"
+   },
+   {
+    "from": 2,
+    "to": 0,
+    "label": "回傳結果",
+    "back": true
+   }
+  ]
+ },
+ "state": {
+  "type": "diagram",
+  "kind": "state",
+  "nodes": [
+   {
+    "id": "a",
+    "label": "草稿",
+    "kind": "start"
+   },
+   {
+    "id": "b",
+    "label": "審核"
+   },
+   {
+    "id": "c",
+    "label": "完成",
+    "kind": "end"
+   }
+  ],
+  "edges": [
+   {
+    "from": "a",
+    "to": "b",
+    "label": "送審"
+   },
+   {
+    "from": "b",
+    "to": "c",
+    "label": "通過"
+   }
+  ],
+  "layout": [
+   [
+    "a",
+    "b",
+    "c"
+   ]
+  ]
+ },
+ "dataflow": {
+  "type": "diagram",
+  "kind": "dataflow",
+  "nodes": [
+   {
+    "id": "u",
+    "label": "使用者",
+    "kind": "ext"
+   },
+   {
+    "id": "p",
+    "label": "處理",
+    "kind": "proc"
+   },
+   {
+    "id": "d",
+    "label": "資料庫",
+    "kind": "store"
+   }
+  ],
+  "edges": [
+   {
+    "from": "u",
+    "to": "p",
+    "label": "請求"
+   },
+   {
+    "from": "p",
+    "to": "d",
+    "label": "寫入"
+   }
+  ],
+  "layout": [
+   [
+    "u"
+   ],
+   [
+    "p"
+   ],
+   [
+    "d"
+   ]
+  ]
+ },
+ "harvey": {
+  "type": "diagram",
+  "kind": "harvey",
+  "options": [
+   "方案 A",
+   "方案 B"
+  ],
+  "criteria": [
+   {
+    "label": "成本",
+    "scores": [
+     3,
+     2
+    ]
+   },
+   {
+    "label": "品質",
+    "scores": [
+     2,
+     4
+    ]
+   }
+  ]
+ },
+ "graph": {
+  "type": "diagram",
+  "kind": "graph",
+  "nodes": [
+   {
+    "id": "a",
+    "label": "輸入"
+   },
+   {
+    "id": "b",
+    "label": "處理"
+   },
+   {
+    "id": "c",
+    "label": "輸出"
+   }
+  ],
+  "edges": [
+   {
+    "from": "a",
+    "to": "b"
+   },
+   {
+    "from": "b",
+    "to": "c"
+   }
+  ]
+ },
+ "spectrum": {
+  "type": "diagram",
+  "kind": "spectrum",
+  "left": "全人工",
+  "right": "全自動",
+  "points": [
+   {
+    "label": "現況",
+    "at": 0.2
+   },
+   {
+    "label": "目標",
+    "at": 0.8
+   }
+  ]
+ },
+ "raci": {
+  "type": "diagram",
+  "kind": "raci",
+  "roles": [
+   "產品",
+   "工程"
+  ],
+  "tasks": [
+   {
+    "label": "需求定義",
+    "assign": [
+     "A",
+     "C"
+    ]
+   },
+   {
+    "label": "開發",
+    "assign": [
+     "I",
+     "R"
+    ]
+   }
+  ]
+ },
+ "dialog": {
+  "type": "diagram",
+  "kind": "dialog",
+  "turns": [
+   {
+    "who": "user",
+    "text": "幫我整理會議紀錄"
+   },
+   {
+    "who": "ai",
+    "text": "好的，已整理出三個重點"
+   }
+  ]
+ },
+ "matching": {
+  "type": "diagram",
+  "kind": "matching",
+  "left": [
+   {
+    "label": "痛點一"
+   },
+   {
+    "label": "痛點二"
+   }
+  ],
+  "right": [
+   {
+    "label": "功能一"
+   },
+   {
+    "label": "功能二"
+   }
+  ],
+  "links": [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    1
+   ]
+  ]
+ },
+ "dumbbell": {
+  "type": "diagram",
+  "kind": "dumbbell",
+  "items": [
+   {
+    "label": "準確率",
+    "from": 60,
+    "to": 85
+   },
+   {
+    "label": "速度",
+    "from": 40,
+    "to": 70
+   }
+  ]
+ },
+ "bubble": {
+  "type": "diagram",
+  "kind": "bubble",
+  "xLabel": "難度",
+  "yLabel": "效益",
+  "points": [
+   {
+    "label": "專案 A",
+    "x": 0.3,
+    "y": 0.7,
+    "size": 0.5
+   },
+   {
+    "label": "專案 B",
+    "x": 0.7,
+    "y": 0.4,
+    "size": 0.3
+   }
+  ]
+ },
+ "zoom": {
+  "type": "diagram",
+  "kind": "zoom",
+  "levels": [
+   {
+    "label": "全貌",
+    "items": [
+     "系統"
+    ]
+   },
+   {
+    "label": "細節",
+    "items": [
+     "模組 A",
+     "模組 B"
+    ]
+   }
+  ]
+ },
+ "curve": {
+  "type": "diagram",
+  "kind": "curve",
+  "stages": [
+   {
+    "label": "導入",
+    "from": 0,
+    "to": 0.3
+   },
+   {
+    "label": "成長",
+    "from": 0.3,
+    "to": 0.7
+   },
+   {
+    "label": "成熟",
+    "from": 0.7,
+    "to": 1
+   }
+  ]
+ },
+ "sankey": {
+  "type": "diagram",
+  "kind": "sankey",
+  "columns": [
+   [
+    {
+     "id": "a",
+     "label": "訪客"
+    }
+   ],
+   [
+    {
+     "id": "b",
+     "label": "註冊"
+    },
+    {
+     "id": "c",
+     "label": "流失"
+    }
+   ]
+  ],
+  "flows": [
+   {
+    "from": "a",
+    "to": "b",
+    "value": 60
+   },
+   {
+    "from": "a",
+    "to": "c",
+    "value": 40
+   }
+  ]
+ },
+ "share": {
+  "type": "diagram",
+  "kind": "share",
+  "parts": [
+   {
+    "label": "產品 A",
+    "value": 50
+   },
+   {
+    "label": "產品 B",
+    "value": 30
+   },
+   {
+    "label": "產品 C",
+    "value": 20
+   }
+  ]
+ },
+ "iceberg": {
+  "type": "diagram",
+  "kind": "iceberg",
+  "above": [
+   {
+    "label": "營收成長"
+   }
+  ],
+  "below": [
+   {
+    "label": "流程品質"
+   },
+   {
+    "label": "團隊信任"
+   }
+  ]
+ },
+ "treemap": {
+  "type": "diagram",
+  "kind": "treemap",
+  "items": [
+   {
+    "label": "產品 A",
+    "value": 50
+   },
+   {
+    "label": "產品 B",
+    "value": 30
+   },
+   {
+    "label": "產品 C",
+    "value": 20
+   }
+  ]
+ },
+ "valuechain": {
+  "type": "diagram",
+  "kind": "valuechain",
+  "primary": [
+   {
+    "label": "進料"
+   },
+   {
+    "label": "生產"
+   },
+   {
+    "label": "出貨"
+   }
+  ],
+  "support": [
+   {
+    "label": "採購"
+   },
+   {
+    "label": "人資"
+   }
+  ]
+ },
+ "forces": {
+  "type": "diagram",
+  "kind": "forces",
+  "center": "產業內競爭",
+  "top": "新進入者",
+  "bottom": "替代品",
+  "left": "供應商",
+  "right": "買方"
+ },
+ "horizons": {
+  "type": "diagram",
+  "kind": "horizons",
+  "horizons": [
+   {
+    "label": "現有業務"
+   },
+   {
+    "label": "成長業務"
+   },
+   {
+    "label": "未來機會"
+   }
+  ]
+ },
+ "pictogram": {
+  "type": "diagram",
+  "kind": "pictogram",
+  "icon": "FaUser",
+  "rows": [
+   {
+    "label": "已完成",
+    "value": 7,
+    "total": 10
+   }
+  ]
+ },
+ "gauge": {
+  "type": "diagram",
+  "kind": "gauge",
+  "gauges": [
+   {
+    "label": "滿意度",
+    "value": 82
+   }
+  ]
+ },
+ "heatmap": {
+  "type": "diagram",
+  "kind": "heatmap",
+  "rows": [
+   "華北",
+   "華南"
+  ],
+  "cols": [
+   "Q1",
+   "Q2",
+   "Q3"
+  ],
+  "values": [
+   [
+    12,
+    30,
+    45
+   ],
+   [
+    20,
+    25,
+    60
+   ]
+  ]
+ },
+ "matrix": {
+  "type": "diagram",
+  "kind": "matrix",
+  "columns": [
+   {
+    "label": "傳統 RAG"
+   },
+   {
+    "label": "知識圖譜"
+   },
+   {
+    "label": "本方法",
+    "highlight": true
+   }
+  ],
+  "rows": [
+   {
+    "label": "運作模式",
+    "cells": [
+     "單向線性",
+     "結構化圖譜",
+     "動態迭代迴圈"
+    ]
+   },
+   {
+    "label": "建置成本",
+    "cells": [
+     "低",
+     "高（要先建圖）",
+     "低（沿用既有索引）"
+    ]
+   }
+  ]
+ }
+}
