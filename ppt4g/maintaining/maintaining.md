@@ -31,8 +31,9 @@
 - **合併不等於發布**：平常的修改不改版本號，只在儲存庫的 `changes/` 加一個小檔案（寫法見 `changes/README.md`）；使用者說要發布時，才把累積的小檔案整理成一版，照下面的規則寫紀錄。
 - 每次發布，同一條紀錄寫兩處：儲存庫根目錄 `CHANGELOG.md` 的最上面（標題 `## v版本號（日期）`），以及本檔的「版本紀錄」；並同步改檔案開頭的「目前版本」與 `SKILL.md` 標題下方的「版本」。`smoke.sh` 會檢查四處版本一致（安裝在 claude.ai 時沒有 `CHANGELOG.md`，那一項略過）。
 - 本檔的「版本紀錄」只留最近 1 條：先確認舊條目已在 `CHANGELOG.md`，再換成新的。公開後的完整歷史在儲存庫根目錄的 `CHANGELOG.md`，不在技能包裡。每條建議 400 字內，照「改了什麼／驗證／限制」寫。
-- 打包與發佈：合併到 main 後由 GitHub Actions（`.github/workflows/release.yml`）執行，檢查檔案數、打 zip，並以「目前版本」建立標籤與 Release；同版本已發佈過就不再打包上傳，所以沒換版號的合併不會發布，要發布就要換版號。發布頁的內容來自儲存庫根目錄的 `RELEASE_NOTES.md`（白話公告，寫法見儲存庫的 `CLAUDE.md`），`CHANGELOG.md` 的紀錄收合在下面；公告沒寫齊，開 PR 時的檢查會失敗。不要自己打包或推送標籤。
-- 備用打包（Actions 不能用時）：`sh maintaining/package.sh <版本號，如 11>`（清快取、打 zip、數檔案數並與 99 比對、列出與同步目錄原檔不同的檔案）。
+- 打包與發佈：合併到 main 後由 GitHub Actions（`.github/workflows/release.yml`）執行，呼叫 `maintaining/package.sh` 打 zip 並檢查檔案數，並以「目前版本」建立標籤與 Release；同版本已發佈過就不再打包上傳，所以沒換版號的合併不會發布，要發布就要換版號。發布頁的內容來自儲存庫根目錄的 `RELEASE_NOTES.md`（白話公告，寫法見儲存庫的 `CLAUDE.md`），`CHANGELOG.md` 的紀錄收合在下面；公告沒寫齊，開 PR 時的檢查會失敗。不要自己打包或推送標籤。
+- 備用打包（Actions 不能用時）：`sh maintaining/package.sh <版本號，如 11>`（清快取、打 zip、數安裝檔的檔案數並與 99 比對、列出與同步目錄原檔不同的檔案）。
+- **安裝檔只放做簡報會用到的檔案**：`release/exclude.txt` 列的（`maintaining/`、`scripts/gen_icons.js`、`example_*.js` 圖解範例）留在儲存庫、不進安裝檔。安裝檔裡的說明文件不可叫人去讀這些檔案，程式也不可依賴它們；`smoke.sh` 會把安裝檔解開，單獨建一份簡報來確認。
 - 交付若有刪除或改名的檔案：用 `git diff --name-status --diff-filter=DR origin/main...HEAD -- ppt4g`（在儲存庫根目錄執行）列出，逐條寫進 PR 說明，並提醒使用者用「整個取代」方式上傳；覆蓋上傳會殘留舊檔、佔檔案數（上限 99），殘留的舊檔也不會被 `smoke.sh` 執行（v9.19 刪 6 個範例檔時發生過）。
 - 改前改後的渲染比對：`python3 maintaining/render_compare.py build <資料夾> [範例…]` 建置並渲染成圖；`python3 maintaining/render_compare.py diff <前> <後>` 比對內嵌圖片雜湊與逐頁像素差異，只印摘要。確認「沒有外觀變化」時用它，不必逐頁看圖。
 - 不要用 Read 或 Grep 內容模式讀 `assets/icons_png.json`、`assets/icons_svg.json`、`assets/schemas/`：單行數萬字，一次就吃掉大量 token；查圖示名稱用 `node scripts/find_icon.js`。

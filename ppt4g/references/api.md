@@ -11,12 +11,12 @@
 | `diagrams.js` | 圖解元件（見 diagrams.md） |
 | `assets/my_bg16b9/`（16:9）、`assets/my_bg4b3/`（4:3） | 使用者自己的背景圖：有圖檔就用這些（規則見 SKILL.md 第四節） |
 | `assets/bg16b9/`（16:9）、`assets/bg4b3/`（4:3） | 內附的預設背景圖：使用者沒放圖時才用；也沒有圖檔＝純白底 |
-| `assets/icons_png.json`＋`assets/icons_svg.json`＋`icons.txt` | 129 個白色圖示，PNG 與 SVG 各合併成單一 JSON（`{名稱: 內容}`；要新圖示用 `scripts/gen_icons.js`，需要 sharp、react-icons）。取自 Font Awesome Free 5.15.4，改成白色並另存成 PNG 與 JSON；官方授權原文見 `assets/FontAwesome_LICENSE.txt` |
+| `assets/icons_png.json`＋`assets/icons_svg.json`＋`icons.txt` | 129 個白色圖示，PNG 與 SVG 各合併成單一 JSON（`{名稱: 內容}`；只能用清單內的圖示；要新增得到儲存庫修改）。取自 Font Awesome Free 5.15.4，改成白色並另存成 PNG 與 JSON；官方授權原文見 `assets/FontAwesome_LICENSE.txt` |
 | `scripts/svg2png.js`、`assets/example/` | 手繪 SVG → 透明調色盤 PNG；插圖範本 |
 | `scripts/check_deck.py`、`scripts/visual_check.py`、`scripts/preview.sh` | 驗收（XML＋渲染後視覺）；縮圖總表（6 頁一張） |
 | `scripts/soffice_run.py` | 所有 LibreOffice 轉 PDF 的共用呼叫（獨立設定資料夾、失敗重試、缺 soffice 與逾時的一行訊息）；渲染類腳本都經它轉檔，不要各自呼叫 `soffice` |
 | `scripts/schema_check.py` | 官方 schema 驗證，加套件完整性檢查（關係指向的部件存在、部件都登記 content type、zip 無重名項目） |
-| `example.js`（版面型錄）、`example_flow.js`（流程與循環）、`example_timeline.js`（時間與規劃）、`example_hierarchy.js`（層級與樹）、`example_network.js`（關係與網路）、`example_compare.js`（比較與評估）、`example_data.js`（數據與指標） | 版面、圖解類型、變體與常見用途寫法的型錄（依「這頁要回答什麼問題」分檔；每頁標題就是圖解名稱或「用途：…」） |
+| `example.js` | 版面型錄（完整的建置腳本範例）；圖解的資料欄位與範例用 `node make.js --block=類型` 查，`D.*` 的參數見 diagrams.md |
 
 ```js
 const V = require('<技能資料夾>/ppt4g.js');   // 需 NODE_PATH 指向全域 node_modules

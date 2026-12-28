@@ -479,6 +479,32 @@ if [ -f ../CHANGELOG.md ]; then
   [ "$CUR" = "$LOGV" ] || { echo "FAIL CHANGELOG.md 最上面的版本（$LOGV）與 maintaining.md 的「目前版本」（$CUR）不一致"; exit 1; }
   echo "OK CHANGELOG.md 版本一致（$CUR）"
 else echo "略過 CHANGELOG.md 版本檢查（找不到 ../CHANGELOG.md）"; fi
+# 議題 #36：安裝檔不放只有維護才用到的檔案；解開到別處要能單獨建出簡報、通過關卡，說明文件不可指向沒放進去的檔案
+if [ -f ../release/exclude.txt ]; then
+  PK="$OUT/pkg"; rm -rf "$PK"; mkdir -p "$PK"
+  PACKAGE_DIR="$PK" sh maintaining/package.sh test >"$OUT/pkg.log" 2>&1 || { echo "FAIL 打包失敗"; tail -5 "$OUT/pkg.log"; exit 1; }
+  unzip -q "$PK/ppt4g_vtest.zip" -d "$PK" || { echo "FAIL 安裝檔解不開"; exit 1; }
+  python3 - "$PK/ppt4g" ../release/exclude.txt <<'PY' || exit 1
+import glob, os, subprocess, sys
+pkg, skip = sys.argv[1:3]; pats = [l.strip() for l in open(skip, encoding='utf-8') if l.strip()]
+root = os.path.dirname(pkg); left = [p for p in pats if glob.glob(os.path.join(root, p))]
+if left: print('FAIL 安裝檔裡還有不該放的檔案：', left); sys.exit(1)
+import fnmatch
+want = {f for f in subprocess.run(['git', '-c', 'core.quotepath=off', 'ls-files', '--full-name', '.'], capture_output=True, text=True, check=True).stdout.splitlines() if not any(fnmatch.fnmatch(f, p) for p in pats)}
+have = {os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(pkg) for f in fs}
+if want - have: print('FAIL 安裝檔少了檔案：', sorted(want - have)[:8]); sys.exit(1)
+names = [os.path.basename(p) for p in pats if not p.endswith('*')]
+for md in [os.path.join(pkg, 'SKILL.md'), *glob.glob(os.path.join(pkg, 'references', '*.md'))]:
+    for i, l in enumerate(open(md, encoding='utf-8'), 1):
+        bad = [n for n in names if n in l] + (['maintaining/'] if 'maintaining/' in l and '儲存庫' not in l else [])
+        if bad: print(f'FAIL {os.path.basename(md)} 第 {i} 行指向安裝檔裡沒有的 {bad}'); sys.exit(1)
+PY
+  (cd "$PK/ppt4g" && PPT4G_OUT="$PK" PPT4G_ALLOW_VIOLATIONS=0 node make.js example_spec.json --out="$PK/spec.pptx") >"$OUT/pkg.log" 2>&1 && [ -s "$PK/spec.pptx" ] || { echo "FAIL 安裝檔單獨建置範例規格檔失敗"; tail -8 "$OUT/pkg.log"; exit 1; }
+  (cd "$PK/ppt4g" && PPT4G_OUT="$PK" PPT4G_ALLOW_VIOLATIONS=1 node example.js && node make.js --block=graph,hub) >"$OUT/pkg.log" 2>&1 || { echo "FAIL 安裝檔單獨執行 example.js 或 --block 失敗"; tail -8 "$OUT/pkg.log"; exit 1; }
+  PACKAGE_DIR="$PK" PACKAGE_LIMIT=1 sh maintaining/package.sh over >/dev/null 2>&1 && { echo "FAIL 檔案數超過上限卻照樣打包"; exit 1; }
+  [ -e "$PK/ppt4g_vover.zip" ] && { echo "FAIL 超過上限時留下了 zip"; exit 1; }
+  echo "OK 安裝檔可單獨建置（$(find "$PK/ppt4g" -type f | grep -vc __pycache__) 個檔案）"
+else echo "略過安裝檔測試（不在儲存庫裡）"; fi
 # 技能包檔案數上限 99（目標 100 個以下；帳號技能目錄的硬上限是 200）
 N=$(find . -type f ! -name '.DS_Store' ! -path '*/__pycache__/*' | wc -l)   # 只數技能資料夾本身（原本數 ../..，技能放在其他位置時會數到上層的其他技能而誤報）
 [ "$N" -le 99 ] || { echo "FAIL 技能包有 $N 個檔，超過 99（目標 100 個以下）；把成批的小檔合併成單一檔"; exit 1; }
