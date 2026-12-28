@@ -1281,7 +1281,7 @@ function runGate(file) {
   const told = new Set(VIOLATIONS.map((m) => (m.match(/^第 (\d+) 頁(標題|重點句)太長/) || []).slice(1, 3).join('|')).filter((k) => k));
   msgs = [...new Set(msgs)].filter((m) => { const k = (m.match(/^第(\d+)頁：(標題|重點句)超過一行/) || []).slice(1, 3).join('|'); return !(k && told.has(k)); });
   if (!msgs.length) return;
-  if (allow) { console.warn('⚠ PPT4G_ALLOW_VIOLATIONS=1：以下 ' + msgs.length + ' 項必修規則未通過，但依設定仍保留檔案。交付時必須向使用者說明。'); return; }
+  if (allow) { console.warn('⚠ PPT4G_ALLOW_VIOLATIONS=1：以下 ' + msgs.length + ' 項必修規則未通過，但依設定仍保留檔案。交付時必須向使用者說明。\n' + msgs.map((m) => '放行 ' + m.replace(/\s*\n\s*/g, ' ')).join('\n')); return; }
   try { fs.unlinkSync(file); } catch (e) { /* ignore */ }
   throw new Error('關卡未通過，已刪除 ' + file + '。請修正以下 ' + msgs.length + ' 項後重新建置：\n - ' + msgs.join('\n - '));
 }
