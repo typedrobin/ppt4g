@@ -22,7 +22,7 @@ function annotated(term, gloss, sl, texts) {
 }
 // v10.2.0（A3）：命名不一致。清單裡的詞（meta.deckTerms 的鍵）在畫面上若換了寫法（大小寫、全半形、空白、連字號、底線不同）就是必修：
 // 同一個詞整份簡報只用一種寫法，觀眾才不會以為是兩個東西。比對時先把兩邊正規化（NFKC、轉小寫、去空白與連字號），再拿命中處的原文與清單寫法比；
-// 英數開頭或結尾的詞要求前後不是英數（RAG 不會誤中 storage，也不會誤中 AgenticRAG）。清單以外的命名不一致程式看不出來，由審稿者判斷。
+// 英數開頭或結尾的詞要求前後不是英數（RAG 不會誤中 storage，也不會誤中 AgenticRAG）。換成另一個說法要靠 meta.naming（見下方 naming），兩邊都沒列的由審稿者判斷。
 const SEP = /[\s\-_\u2010-\u2015\u00b7\u30fb]/, ALNUM = /[a-z0-9]/;
 function nrm(s) {
   let t = ''; const map = [];
@@ -83,4 +83,36 @@ function check(spec, pageOf) {
   });
   return { errors, warnings, absent: false, budget };
 }
-module.exports = { check, MAX_NEW, strings };
+// 議題 #9：全簡報統一用語 meta.naming：{ "統一用的詞": ["不要用的說法", …] }，沒有容易混用的詞就寫 "無"。不要用的說法出現在畫面任何地方就是必修。
+// 比對方式與 nameVariants 相同（不分大小寫、全半形、空白、連字號；英數詞要求前後不是英數）；先遮掉統一用的詞，「客服中心」才不會被不要用的「客服」誤中。
+function naming(spec, pageOf) {
+  const m = spec.meta || {}, v = m.naming, errors = [];
+  if (typeof v === 'string' && v.trim() === '無') return { errors, pairs: [] };
+  const how = '寫成 { "統一用的詞": ["不要用的說法"] }，例如 {"召回率":["命中率"]}；整份真的沒有容易混用的詞，才寫 "無"';
+  if (v === undefined || !v || typeof v !== 'object' || Array.isArray(v) || !Object.keys(v).length) return { errors: [`meta.naming（全簡報統一用語）：必填，${how}${v === undefined ? '。以前做的簡報沒有這一欄，補上才能重新建置' : ''}`], pairs: [] };
+  const pairs = Object.entries(v), used = new Map(pairs.map(([k]) => [nrm(k).t, k]));
+  for (const [good, bads] of pairs) {
+    if (!good.trim() || !Array.isArray(bads) || !bads.length || !bads.every((b) => typeof b === 'string' && nrm(b).t.length >= 2)) { errors.push(`meta.naming 的「${good}」：要列出至少一個不要用的說法（每個至少 2 字）；${how}`); continue; }
+    bads.forEach((b) => { if (used.has(nrm(b).t)) errors.push(`meta.naming：「${b}」被列為不要用的說法，卻也是統一用的詞「${used.get(nrm(b).t)}」；同一個詞只能是其中一種`); });
+  }
+  if (errors.length) return { errors, pairs };
+  const cl = m.closing && typeof m.closing === 'object' ? m.closing : {}, cv = m.cover || {};
+  const places = [['封面', strings([cv.title, cv.sub], [])], ['大綱（章節名稱）', strings(m.sections || [], [])], ['結尾頁', strings([cl.sub, cl.qa], [])]];
+  (spec.slides || []).forEach((sl, i) => places.push([`第 ${pageOf(i)} 頁`, strings(sl, [])]));
+  const goods = [...used.keys()].filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const [good, bads] of pairs) for (const bad of bads) {
+    const nb = nrm(bad).t, hit = [];
+    for (const [where, list] of places) if (list.some((str) => {
+      let t = nrm(str).t; goods.forEach((g) => { t = t.split(g).join('\u0000'.repeat(g.length)); });
+      for (let at = t.indexOf(nb); at >= 0; at = t.indexOf(nb, at + 1)) {
+        if (ALNUM.test(nb[0]) && at > 0 && ALNUM.test(t[at - 1])) continue;
+        const end = at + nb.length; if (ALNUM.test(nb[nb.length - 1]) && end < t.length && ALNUM.test(t[end])) continue;
+        return true;
+      }
+      return false;
+    })) hit.push(where);
+    if (hit.length) errors.push(`統一用語（必修）：${hit.join('、')}用了「${bad}」，整份簡報統一叫「${good}」（meta.naming）；改成「${good}」。如果指的不是同一個東西，就把 meta.naming 裡的說法寫得更完整，或拿掉它`);
+  }
+  return { errors, pairs };
+}
+module.exports = { check, naming, MAX_NEW, strings };
