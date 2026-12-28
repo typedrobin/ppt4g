@@ -631,6 +631,35 @@ for n,fn in (('pb0',lambda m,sl:m.pop('problem')),('pb1',lambda m,sl:m.update(pr
     c=json.loads(json.dumps(s));c['meta']['output']='smoke_'+n+'.pptx'
     fn(c['meta'],c['slides'])
     json.dump(c,open('smoke_'+n+'_spec.json','w',encoding='utf8'),ensure_ascii=False)"
+# 議題 #9：全簡報統一用語（meta.naming）必填；不要用的說法出現在畫面上就擋，統一用的詞裡面含有它不算
+python3 - <<'PY' || exit 1
+import json, subprocess, sys, os
+base = json.load(open('example_spec.json', encoding='utf8')); G = '標準答案'
+def go(fn):
+    c = json.loads(json.dumps(base)); fn(c['meta'], c['slides']); p = 'smoke_nm_spec.json'
+    json.dump(c, open(p, 'w', encoding='utf8'), ensure_ascii=False)
+    r = subprocess.run(['node', 'make.js', p, '--check'], capture_output=True, text=True); os.remove(p); return r.returncode, r.stdout + r.stderr
+cases = [
+ ('沒有寫', lambda m, s: m.pop('naming'), '以前做的簡報沒有這一欄'),
+ ('空的', lambda m, s: m.update(naming={}), 'meta.naming'),
+ ('留空字串', lambda m, s: m.update(naming=''), 'meta.naming'),
+ ('沒列不要用的說法', lambda m, s: m.update(naming={G: []}), '至少一個不要用的說法'),
+ ('同一個詞兩邊都列', lambda m, s: m.update(naming={G: ['制式回覆'], '制式回覆': ['罐頭回覆']}), '同一個詞只能是其中一種'),
+ ('標題用了', lambda m, s: s[2].update(title='近七成有制式回覆'), '第 5 頁用了「制式回覆」'),
+ ('夾空白也算', lambda m, s: s[2].update(title='近七成有制式 回覆'), '第 5 頁用了「制式回覆」'),
+ ('封面用了', lambda m, s: m['cover'].update(sub=['每封都有罐頭回覆']), '封面用了「罐頭回覆」'),
+ ('結尾問答用了', lambda m, s: m['closing']['qa'][1].update(q='罐頭回覆會不會敷衍？'), '結尾頁用了「罐頭回覆」'),
+]
+for name, fn, want in cases:
+    rc, out = go(fn)
+    if rc == 0 or want not in out: print(f'FAIL 統一用語「{name}」沒有擋下或沒說明：\n' + out[-900:]); sys.exit(1)
+for name, fn in [('寫「無」', lambda m, s: m.update(naming='無')), ('統一用的詞含有不要用的說法', lambda m, s: m.update(naming={G: ['標準答']})), ('備忘稿不檢查', lambda m, s: m.update(naming={G: ['這串字只在備忘稿']}) or s[0].update(notes='這串字只在備忘稿。' + s[0]['notes']))]:
+    rc, out = go(fn)
+    if '統一用語' in out or 'meta.naming' in out: print(f'FAIL 統一用語「{name}」被誤擋：\n' + out[-900:]); sys.exit(1)
+subprocess.run(['node', 'make.js', 'example_spec.json', '--plan-doc=' + os.environ['PPT4G_OUT'] + '/plan_nm.md'], capture_output=True)
+if '全簡報統一用語：標準答案（不用：制式回覆、罐頭回覆）' not in open(os.environ['PPT4G_OUT'] + '/plan_nm.md', encoding='utf8').read(): print('FAIL 規劃表沒有列出統一用語'); sys.exit(1)
+print('OK 全簡報統一用語')
+PY
 # v9.31：deckTerms 的詞第一次出現沒有就地註解是必修；卡片內文超過排法容量要提醒（--check 就會印）
 python3 -c "
 import json,re

@@ -183,7 +183,7 @@ if (MODE === '--plan-doc') {
   if (!CLI['plan-doc']) { console.error('✖ --plan-doc=檔案.md 要給輸出檔名'); process.exit(2); }
   const m = spec.meta, L = [], miss = [], terms = Object.entries(m.deckTerms || {}), seen = new Set(), hasOutline = (m.sections || []).length > 0;
   const strs = require('./deck_terms.js').strings, one = (t) => String(t === undefined || t === null || t === '' ? '（未填）' : t).replace(/\n/g, ' ');
-  L.push(`# ${one(m.title)}：逐頁規劃表`, '', `- 核心訊息：${one(m.keyMessage)}`, `- 開場問題：${one(m.problem)}`, `- 配色與比例：${m.theme || V.defaultTheme(m.aspect || '16:9') + '（預設）'}、${m.aspect || '16:9'}`, `- 大綱頁插圖：${one(m.outlineIllus && m.outlineIllus.alt)}`);
+  L.push(`# ${one(m.title)}：逐頁規劃表`, '', `- 核心訊息：${one(m.keyMessage)}`, `- 開場問題：${one(m.problem)}`, `- 全簡報統一用語：${m.naming && typeof m.naming === 'object' ? Object.entries(m.naming).map(([g, b]) => `${g}（不用：${[].concat(b).join('、')}）`).join('；') : one(m.naming)}`, `- 配色與比例：${m.theme || V.defaultTheme(m.aspect || '16:9') + '（預設）'}、${m.aspect || '16:9'}`, `- 大綱頁插圖：${one(m.outlineIllus && m.outlineIllus.alt)}`);
   let k = 0;
   (spec.slides || []).forEach((sl, i) => {
     if (sl.layout === 'section') { L.push('', `## 章節頁：${one(sl.title)}`, '', one(sl.desc)); return; }
@@ -200,7 +200,8 @@ if (MODE === '--plan-doc') {
   const qa = m.closing && m.closing.qa; L.push('', '## 預期的問與答', ''); if (Array.isArray(qa) && qa.length) qa.forEach((x) => L.push(`- **${one(x.q)}** ${one(x.a)}`)); else L.push(qa === false ? '（這份不印）' : '（未填）');
   fs.writeFileSync(path.resolve(CLI['plan-doc']), L.join('\n') + '\n');
   console.log(`已寫出規劃表：${path.resolve(CLI['plan-doc'])}（內容頁 ${k} 頁）。交給使用者看，等確認後才寫 meta.planConfirmed 並 --freeze-plan。`);
-  if (miss.length) console.log('⚠ 規劃欄位沒填（補在該頁的 plan）：\n - ' + miss.join('\n - '));
+  if (m.naming === undefined) miss.unshift('整份：全簡報統一用語（meta.naming；沒有就寫 "無"）');
+  if (miss.length) console.log('⚠ 規劃欄位沒填（頁面的補在該頁的 plan）：\n - ' + miss.join('\n - '));
   process.exit(0);
 }
 if (MODE === '--plan') {
@@ -266,6 +267,7 @@ if (meta.source !== undefined) {   // v10.25（D）：原文檔（逐字稿、�
   else if (!ps || typeof ps !== 'object' || !Array.isArray(ps.pages) || !Array.isArray(ps.sections)) bad('meta.planSnapshot', '格式不對：要由 --freeze-plan 產生；刪掉這個欄位後重新執行 --freeze-plan'); }
 if (meta.deckTerms === undefined) bad('meta.deckTerms', '必填：這份簡報的專有名詞與一句白話解釋（{"RAG":"先找資料再回答的做法"}）；建置會檢查「每頁最多引入 2 個新名詞、第一個內容頁 0 個」與第一次出現有沒有就地註解');
 else require('./deck_terms.js').check(spec, (i) => i + 2 + ((meta.sections || []).length > 0 ? 1 : 0)).errors.forEach((m) => problems.push(m));
+require('./deck_terms.js').naming(spec, (i) => i + 2 + ((meta.sections || []).length > 0 ? 1 : 0)).errors.forEach((m) => problems.push(m));   // 議題 #9：全簡報統一用語
 {   // 開場問題：這份簡報在解什麼問題（白話一句，不含專有名詞與數字；第一個內容頁用它開場）
   const pb = typeof meta.problem === 'string' ? meta.problem.trim() : '', ts = meta.deckTerms && typeof meta.deckTerms === 'object' ? Object.keys(meta.deckTerms) : [];
   if (!pb) bad('meta.problem', '必填：用一句白話寫「這份簡報在解什麼問題」，不含專有名詞與數字（例如「公司文件又長又多，AI 第一步找錯文件，後面答得再好也沒用」）；規劃檢視時要列出，第一個內容頁用它開場');
