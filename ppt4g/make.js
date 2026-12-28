@@ -65,6 +65,7 @@ function printExample() {
 }
 const DRAFT = args.includes('--draft');   // v10.35：--check --draft＝規劃還沒確認、插圖還沒畫時先檢查字數與規則；只略過「確認、快照、插圖檔」三類，正式建置照擋
 if (DRAFT && !CHECK_ONLY) { console.error('✖ --draft 只能和 --check 一起用（草稿不能建置）'); process.exit(2); }
+const VAGUE_SOURCE = /(?:摘要|文中|本文|原文|素材|逐字稿)中?(?:所述|所示|所提|提到|提及|指出)|來源[：:](?:摘要|原文|本文|素材|逐字稿)$/;   // 議題 #8：沒說是哪份資料的來源寫法
 const MODE = CLI['plan-doc'] !== undefined ? '--plan-doc' : ['--plan', '--plan-diff', '--freeze-plan'].find((m) => args.includes(m)) || '';   // v10.25：只印結構／只印差異 JSON／寫入規劃快照，都不建置
 if (!specFile) { console.error('用法：node make.js spec.json [--check [--draft]|--plan|--plan-doc=規劃表.md|--plan-diff|--freeze-plan] [--theme=配色主題] [--aspect=16:9|4:3] [--out=輸出檔]；node make.js --default-theme [--aspect=4:3]；node make.js --block=圖解類型,…；node make.js --example'); process.exit(2); }
 
@@ -194,7 +195,7 @@ if (MODE === '--plan-doc') {
     L.push('', `## 第 ${no} 頁｜${one(sl.title)}`, '', `- 章節：${one(sl.section)}｜敘事角色：${one(p.role)}`, `- 要回答的問題：${one(sl.ask)}`, `- 重點句：${sl.lead ? one(typeof sl.lead === 'string' ? sl.lead : sl.lead.text) : '無'}`);
     (sl.blocks || []).forEach((b) => { L.push('- 內容：' + blockStructure(b)); if (b.type === 'chart') (b.data || []).forEach((d) => L.push(`  - ${d.name || '數列'}：` + (d.labels || []).map((x, j) => `${x} ${(d.values || [])[j]}`).join('｜'))); if (b.type === 'table') (b.rows || []).forEach((r) => L.push('  - ' + r.map((c) => (c && c.text) || c).join('｜'))); });
     if (st) L.push(`- 橫幅：${st}`);
-    L.push(`- 插圖：${sl.illus ? one(sl.illus.alt) + '；' + one(p.illus) : '無'}`, `- 證據／出處：${one(p.evidence)}`, `- 不看備忘稿的結論：${one(p.takeaway)}`, `- 本頁新名詞：${fresh.length ? fresh.map(([t, g]) => `${t}（${g}）`).join('、') : '無'}`, `- 過場：${last ? '（最後一頁）' : one(sl.bridge)}`, '', `> 備忘稿：${one(sl.notes)}`);
+    L.push(`- 插圖：${sl.illus ? one(sl.illus.alt) + '；' + one(p.illus) : '無'}`, `- 證據／出處：${one(p.evidence)}`, `- 來源標示：${p.source ? `畫面上寫「${one(p.source)}」` : '只在講稿'}`, `- 不看備忘稿的結論：${one(p.takeaway)}`, `- 本頁新名詞：${fresh.length ? fresh.map(([t, g]) => `${t}（${g}）`).join('、') : '無'}`, `- 過場：${last ? '（最後一頁）' : one(sl.bridge)}`, '', `> 備忘稿：${one(sl.notes)}`);
   });
   const qa = m.closing && m.closing.qa; L.push('', '## 預期的問與答', ''); if (Array.isArray(qa) && qa.length) qa.forEach((x) => L.push(`- **${one(x.q)}** ${one(x.a)}`)); else L.push(qa === false ? '（這份不印）' : '（未填）');
   fs.writeFileSync(path.resolve(CLI['plan-doc']), L.join('\n') + '\n');
@@ -382,7 +383,13 @@ const _lastContentIdx = (spec.slides || []).reduce((m, sl, i) => (sl.layout !== 
     if (i !== _lastContentIdx) _noteEnds.push(/[？?]\s*$/.test(String(sl.notes)));
     if (nn < 200 || nn > 300) bad(`${w}（第 ${deckPage(i)} 頁「${sl.title}」）`, `講者備忘稿 ${nn} 字，必須 200–300 字（${nn < 200 ? '還缺約 ' + (200 - nn) : '超出約 ' + (nn - 300)} 字）`);
   }
-  if (sl.plan !== undefined && (!sl.plan || typeof sl.plan !== 'object' || Array.isArray(sl.plan) || Object.keys(sl.plan).some((k) => !['role', 'evidence', 'takeaway', 'illus'].includes(k) || typeof sl.plan[k] !== 'string'))) bad(w, 'plan 要寫成 { "role": 敘事角色, "evidence": 證據／出處, "takeaway": 不看備忘稿的結論, "illus": 插圖要幫觀眾記住什麼 }，每項都是文字（只給規劃表用，不上畫面）');
+  if (sl.plan !== undefined && (!sl.plan || typeof sl.plan !== 'object' || Array.isArray(sl.plan) || Object.keys(sl.plan).some((k) => !['role', 'evidence', 'source', 'takeaway', 'illus'].includes(k) || typeof sl.plan[k] !== 'string'))) bad(w, 'plan 要寫成 { "role": 敘事角色, "evidence": 證據／出處, "source": 畫面上的來源文字（選填）, "takeaway": 不看備忘稿的結論, "illus": 插圖要幫觀眾記住什麼 }，每項都是文字（只給規劃表用，不上畫面）');
+  {   // 議題 #8：plan.source 寫了就要真的在畫面上；「摘要所述」這類沒說是哪份資料的寫法只提醒
+    const flat = (t) => String(t).replace(/\s/g, ''), shown = require('./deck_terms.js').strings(sl, []), src = sl.plan && typeof sl.plan.source === 'string' ? flat(sl.plan.source) : '';
+    if (src && !shown.some((t) => flat(t).includes(src)) && !flat(shown.join('')).includes(src)) bad(w, `plan.source 寫了來源「${sl.plan.source}」，但這頁畫面上找不到這段字：把它寫進卡片、重點句或橫幅；來源只放講稿就刪掉 plan.source`);
+    const vague = [...shown, src].map((t) => flat(t).match(VAGUE_SOURCE)).find(Boolean);
+    if (vague) console.warn(`⚠ [ppt4g 提醒] ${w}：畫面寫「${vague[0]}」，觀眾不知道是哪一份資料。要標來源就寫具體名稱（例如「2025 年客服信件紀錄」），不需要讓觀眾看到就移到備忘稿`);
+  }
   if (typeof sl.ask !== 'string' || [...sl.ask.trim()].length < 6) bad(w, `缺 ask：每個內容頁都要先寫出「這一頁要回答的問題」（6 字以上，例如「一個中心如何連接許多周邊？」），再決定這頁的版面${(sl.blocks || []).some((b) => b.type === 'diagram') ? '；圖解頁再對照 references/diagrams.md 的問題對照表選圖解類型' : ''}`);
   (sl.blocks || []).forEach((b, j) => {
     const bw = `${w}.blocks[${j}]`;
