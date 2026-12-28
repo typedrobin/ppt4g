@@ -10,24 +10,13 @@
 
 **改圖解種類與次數門檻要兩處同步**：同一圖解類型最多 2 頁、圖解頁 3／6／9 頁至少 3／4／5 種、變體輪替這幾條邏輯各有一份：`ppt4g.js` 的 `checkDiagramVariety`（直接呼叫 `D.*` 的路線）與 `make.js` 的 `pickGate`（規格檔路線）。變體輪替只涵蓋有變體的 6 種類型（`process`、`tree`、`pyramid`、`kpi`、`timelineV`、`share`）；新增有變體的類型時兩處都要補。
 
-**新增或修改圖解類型的檢查清單**（修改既有圖解類型：第 1、2 步照做，並更新第 5～7 步中受影響的部分）
-
-1. 寫在 `diagrams.js`：函式簽名 `D.xxx(s, o)`，繪圖區一律用 `area(o, s)`（才會支援 `x/y/w/h` 與 `strip`）；節點用 `node`、連線用 `conn`、文字用 `lab`，不要直接寫顏色，色碼取 `acc()`／`LINE`，不引入色盤外的顏色。
-2. 物件名稱以 `dg-` 開頭（驗收據此辨識圖解頁）；字型大小不低於 24pt，節點與內文盡量 32pt 以上；節點用 `node` 會自動檢查文字溢出。
-3. 加進檔尾 `_api` 的匯出清單（`--only` 選頁模式靠這個包裝處理非目標頁）。
-4. 在 `diagram_shapes.json` 補外形（偏橫／偏直／通用，`maintaining/tests/smoke.sh` 會檢查沒有漏），並把它加進最適合的「選型群組」（只能屬於一組，要寫適合條件；`smoke.sh` 會比對程式與群組是否一致，也會檢查速選表與問題對照表有沒有列到）；用 `w:12.4` 渲染一頁確認縮寬後正常，才能加進 `可並排插圖`。
-5. 在 `diagram_schema.js` 的 `EXAMPLES` 加上（或更新）該圖解類型的最小可用範例：範例裡出現的欄位視為必填，選填欄位不要放進範例（或加進 `OPTIONAL`）；有最少數量規定時加進 `MINS`。再執行 `node diagram_schema.js` 重新產生 `references/diagram_blocks.json`。
-6. 同步更新 `make.js` 內的可用 kind 清單；在 `references/diagrams.md` 補兩處：「問題對照表」加一列（這頁要回答什麼問題）、「元件用法」加一行呼叫範例。（v10.35：`make.js --block` 從這裡、「圖解文字安全字數」表與 `diagram_shapes.json` 現場讀內容，那一行要以 `D.類型(` 開頭、以 `);` 結束；`smoke.sh` 會檢查每個類型都查得到。）**文件不寫圖解類型的總數與可並排張數**（v9.24 起，避免手動同步；不要再加回數字）；但 `references/diagrams.md` 的「可並排／不可並排」名單要跟著 `diagram_shapes.json` 的 `可並排插圖` 清單更新。
-7. 在依主題分的範例檔（`example_flow`／`timeline`／`hierarchy`／`network`／`compare`／`data`，依這頁回答的問題選；不要用版本命名新檔）加一頁示範（標題、重點句、備忘稿齊全）；`smoke.sh` 會擋範例建置時的「圖解文字可能溢出」與「找不到圖示」警告；**示範頁要插在結論頁之前**（放在結論頁之後會讓「結尾頁前最後一張內容頁看不出是結論」的警告落在新頁，改變基準），新增頁數後 `baseline.txt` 的頁碼會順延，`--update` 前先用 `diff` 確認差異只有頁數與頁碼；跑 `sh maintaining/tests/smoke.sh`（它會確認每個範例都能通過驗證並實際建置）：視覺檢查要 0 警告；其餘警告若是刻意的（例如密集圖解的字型大小），確認後 `--update` 記入基準。
-8. 看縮圖確認：文字沒重疊、連線沒穿過節點、圖佔繪圖區七成左右；不確定時寧可少放節點。
+**新增或修改圖解類型、新增配色主題、新增版面（`blocks[].type`）**：步驟在儲存庫的 `docs/新增圖解.md`、`docs/新增配色.md` 與 `docs/新增版面.md`（不隨技能包附上），動手前先讀。
 
 **新增或修改規格欄位（尤其是必填欄位、`make.js` 新增必修檢查）**：動手前先 `grep -rn '欄位名' --include=*.md --include=*.js --include=*.sh --include=*.json --include=*.py .` 列出所有引用處，連同會被建置的規格檔一起列進動手前的說明：`example_spec.json`、`maintaining/tests/*.json`（目前有 `curve_spec.json`）、`smoke.sh` 與 `check_*` 測試裡臨時產生規格的地方；新增必填欄位時，這些規格檔都要補上，否則關卡會讓它們建置失敗。同時補一個反向測試（欄位缺少或不合格必須被擋下並有說明），並在 `references/spec.md` 寫明欄位與限制。（v9.22 新增 `meta.keyMessage` 時漏了 `curve_spec.json`，做到一半才發現。）
 
 **新增或修改 `V.chart` 圖表類型（或任何會寫出圖表軸的程式）**：數值軸的最小值與最大值要成對寫明，不可只寫一邊，另一邊交給渲染器自動算（LibreOffice 與 PowerPoint 的結果不同：v9.26 的複合圖次軸只寫了 `min`，PowerPoint 算成 24%～624%，折線掉到底部，LibreOffice 渲染完全看不出）；範圍要涵蓋資料，有負值時下限也要跟著放寬。`check_deck.py` 會警告這兩種情況，新增圖表類型後先跑一次，並補一個故意違規的反向測試。改完用真正的 PowerPoint 開第一頁看，不能只看 LibreOffice 渲染。
 
 **修改配色主題**：色票在 `themes.json`（每個主題的 primary、core、contrast、method、neutral、result、risk、cost 與 base、bg、chart）。改色後要重新確認色盲最差情況色差 ≥ 12、內文對比 ≥ 7:1（門檻見 `colors.md`），再跑 `sh maintaining/tests/smoke.sh`：它會把 8 個主題 × 兩種頁面比例各建一次，並檢查有沒有色盤外的顏色。
-
-**新增配色主題、新增版面（`blocks[].type`）**：步驟在儲存庫的 `docs/新增配色.md` 與 `docs/新增版面.md`（不隨技能包附上），動手前先讀。
 
 ## 插圖規則
 
