@@ -50,6 +50,16 @@ expect('氣泡：幾何檢查抓得到相疊（反向：同欄 y 只差 0.1）',
 r = bubbleOverlaps(bcgBig);
 console.log('     （資訊）舊的大尺寸 BCG 點位相疊 ' + r.overlaps + ' 對；文件的建議值是 size 0.3–0.5');
 
+// ---- 重點句含「%」時，圖示不可壓到第一個字（議題 #4）----
+// 寬度是 LibreOffice 渲染後量到的實際值（單位：字寬）；圖示右緣到文字左緣應約 0.25 吋
+for (const [text, real] of [['機器人獨力解決 45%，真人補 30%', 16.63], ['訂閱與加購合計佔 72%', 10.62], ['100% 堆疊：只看比例，不看總量', 15.17], ['關鍵數字一眼看完', 8.0]]) {
+  const s = V.content('測試'), rec = [], add = s.addShape.bind(s);
+  s.addShape = (t, o) => { if (o && /(^|\|)lead-icon$/.test(o.objectName)) rec.push(o); return add(t, o); };
+  V.lead(s, text, { icon: 'FaRoute' });
+  const gap = rec.length === 1 ? 10 - real * 48 / 72 / 2 - (rec[0].x + rec[0].w) : NaN;
+  expect(`重點句圖示不壓字：「${text}」間距 ${gap.toFixed(2)} 吋`, gap >= 0.2 && gap <= 0.4);
+}
+
 // ---- 3. 圖示都在圖示庫 ----
 const have = new Set((fs.readFileSync(path.join(root, 'icons.txt'), 'utf8').match(/Fa[A-Z][A-Za-z0-9]+/g) || []));
 function missingIcons(files) {

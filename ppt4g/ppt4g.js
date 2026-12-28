@@ -596,7 +596,8 @@ function closing({ text = '謝謝聆聽', sub = '', qa, cont = false } = {}) {
 // 圖示所需的左右空間（各 1.15 吋）從可用寬度扣掉，所以帶圖示的重點句容量略少（48pt 約 21 字、40pt 約 25 字）。
 // v10.1.1：中文與英文、數字相鄰處，LibreOffice 會自動加約 1/4 字寬的間距（PowerPoint 也有類似的自動間距），
 // em() 沒算進去，文字框又只比文字寬 1 吋，混排的重點句會被擠到折行、圖示也會壓到第一個字。leadEm() 把這些間距算進去。
-const LEAD_AUTOSPACE = 0.25;
+// 「%」實際寬約 0.92 字，em() 只算 0.6；實測連同旁邊的間距，每個少算 0.32–0.39，所以各補 0.35（議題 #4：圖示壓到第一個字）。只補在這裡，不改 em()，標題與圖解的估算不變。
+const LEAD_AUTOSPACE = 0.25, PCT_EXTRA = 0.35;
 function leadEm(text) {
   let n = 0, prev = null;
   for (const ch of String(text)) {
@@ -605,7 +606,7 @@ function leadEm(text) {
     if (cls && prev && cls !== prev) n++;
     if (cls) prev = cls;
   }
-  return em(text) + n * LEAD_AUTOSPACE;
+  return em(text) + n * LEAD_AUTOSPACE + (String(text).match(/%/g) || []).length * PCT_EXTRA;
 }
 const PAGE_CX = 10.0, LEAD_BOX_W = 17.0, ICON_D = 0.9, ICON_GAP = 0.25, LEAD_Y = 2.00, LEAD_H = 1.1, LEAD_ICON_DY = 0.02;
 function lead(s, text, { icon, accent } = {}) {
