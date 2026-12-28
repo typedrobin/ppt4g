@@ -682,6 +682,17 @@ for t in ('營收 27001 萬元','這是 1200 年前的事','1850 人參加','共
 if '數字千分位' in run('請撥分機 5566 找人',{'5566':'客服分機號碼'}): bad.append('numOk 有理由仍被擋')
 if 'meta.numOk' not in run('請撥分機 5566 找人',{'5566':'x'}): bad.append('numOk 沒理由卻放行')
 if 'meta.numOk' not in run('一般重點句內容',['5566']): bad.append('numOk 不是物件卻放行')
+# 議題 #5：--spec 帶了規格檔，放行且有理由的編號（文字框與表格）不再警告；沒登記的、理由太短的、沒帶 --spec 的照樣警告；讀不到規格檔要報錯
+from pptx import Presentation; from pptx.util import Inches
+p=Presentation(av[1]); sl=p.slides[2]; tmp=os.path.dirname(av[1]); deck,sp=tmp+'/numok.pptx',tmp+'/numok.json'
+sl.shapes.add_textbox(Inches(1),Inches(1),Inches(5),Inches(1)).text_frame.text='分機 5566，案號 7788，共 8899 件'
+sl.shapes.add_table(1,1,Inches(1),Inches(2),Inches(5),Inches(1)).table.cell(0,0).text='分機 5566，共 8899 件'
+p.save(deck); json.dump({'meta':{'numOk':{'5566':'客服分機號碼','7788':'案號'}}},open(sp,'w',encoding='utf8'),ensure_ascii=False)
+def chk(*a): r=subprocess.run(['python3','scripts/check_deck.py',deck,*a],capture_output=True,text=True); return r.returncode,r.stdout+r.stderr,[len(re.findall('數字 '+n+' 沒有千分位',r.stdout)) for n in ('5566','7788','8899')]
+if chk()[2]!=[2,1,2]: bad.append(f'沒帶 --spec 應照樣警告：{chk()[2]}')
+if chk('--spec='+sp)[2]!=[0,1,2]: bad.append(f'--spec 只該放行有理由的編號：{chk("--spec="+sp)[2]}')
+rc,o,_=chk('--spec='+tmp+'/nosuch.json')
+if rc!=1 or '讀不到規格檔' not in o or 'Traceback' in o: bad.append('讀不到規格檔應報錯：'+o[-200:])
 z=zipfile.ZipFile(av[1]); n=sum(bool(re.fullmatch(r'ppt/slides/slide\d+\.xml',f)) for f in z.namelist())
 if f'（共 {n} 頁）' not in open(av[2],encoding='utf8').read(): bad.append(f'頁數訊息與實際 {n} 頁不同')
 for f in z.namelist():
