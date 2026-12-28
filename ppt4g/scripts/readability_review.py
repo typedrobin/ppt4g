@@ -5,6 +5,7 @@
   python3 scripts/readability_review.py import  deck.pptx --reviewer=A --kind=子代理|人工 --file=審稿者回傳的JSON [--out=DIR]
   python3 scripts/readability_review.py import  deck.pptx --deck --reviewer=A --kind=子代理|人工 [--user-ok=使用者同意保留的原話] --file=整份層級的JSON物件 [--verdict=一致|已修正後一致] [--fix=說明]
   python3 scripts/readability_review.py import  deck.pptx --deck --decision=使用者決定修的原話   （或 --user-ok=使用者決定保留的原話；不帶 --file，只記下決定；整份層級有未決問題時，沒記這個就不能重審）
+  python3 scripts/readability_review.py import  deck.pptx --deck --decision=… --auto-fix=使用者授權的原話   （使用者同意「之後同類的問題照建議修，交付時一次告訴他」；從下一輪起不必逐輪記 --decision。使用者收回時 --auto-fix=off）
   python3 scripts/readability_review.py import  deck.pptx --deck --verdict=一致|已修正後一致 --fix=說明   （不帶 --file，只補填整份層級的對照結果與修正說明；該層級要已有審稿結果）
   python3 scripts/readability_review.py import  deck.pptx --page=N [--planned=規劃結論] [--verdict=一致|已修正後一致] [--fix=說明]   （逐頁補填；該頁要已有審稿結果、簡報沒被改過）
   python3 scripts/readability_review.py import  deck.pptx --source --reviewer=A --kind=子代理|人工 --file=原文比對的JSON物件 [--fix=說明] [--user-ok=使用者原話]   （v10.25：原文比對；不帶 --file 時只補記 --fix／--user-ok）
@@ -290,9 +291,11 @@ def new_deck(info, key, qs, reviewers, prev, bridges=None):
     tri = deck_triage(prev) if reviewed else None
     prev_items = [{'id': f'P{i}', 'type': t, 'page': pg, 'text': txt} for i, (t, pg, txt) in enumerate(dict.fromkeys(tri['carry']), 1)] if tri else list((prev or {}).get('prev_items') or [])
     pbr = sorted(set(tri['open_bridges'])) if tri else list((prev or {}).get('prev_bridges') or [])
+    pq = no_answer(prev) if reviewed else list((prev or {}).get('prev_qno') or [])
     return {'hash': deck_hash(info, key, qs, bridges), 'key': key, 'questions': qs, 'bridges': bridges or [], 'round': (prev or {}).get('round', 0) + 1, 'code_salt': salt, 'code_sha': code_hash(code, salt),
             'reviews': {r: {} for r in reviewers}, 'verdict': '', 'fix': '', 'decision': '', 'decision_history': dh,
-            'heads': heads, 'base_heads': ph if isinstance(ph, dict) else None, 'changed': changed, 'prev_items': prev_items, 'prev_bridges': pbr}, code
+            'heads': heads, 'base_heads': ph if isinstance(ph, dict) else None, 'changed': changed, 'prev_items': prev_items, 'prev_bridges': pbr, 'prev_qno': pq,
+            'auto_fix': (prev or {}).get('auto_fix'), 'auto_history': list((prev or {}).get('auto_history') or [])}, code
 
 
 def _pg(x):
@@ -352,6 +355,26 @@ def deck_unresolved(d):
     out += [f'跳躍或命名（{x}）'[:90] for x in T['jumps']]
     out += [f'過場沒有被下一頁接住：{x}' for x in T['bno']] + [f'過場只被下一頁接住一部分：{x}' for x in T['bpart']] + T['qno']
     return list(dict.fromkeys(out))
+
+
+def no_answer(d):
+    """這一輪在畫面上找不到答案的預期問與答（題目清單）。"""
+    return sorted({str(q.get('q', '')) for rv in ((d or {}).get('reviews') or {}).values() for q in (rv or {}).get('questions') or [] if q.get('answered') == '沒有'})
+
+
+def deck_repeated(d):
+    """上一輪就有、修過一次仍沒解決的未決問題（議題 #35）：就算使用者授權過「照建議修」，也要停下來問他。"""
+    T = deck_triage(d); out = list(T['prevopen'])
+    if T['storyno'] and any(x.get('type') == '串讀' for x in d.get('prev_items') or []): out.append(f'審稿者 {"、".join(T["storyno"])}：串讀仍判「不懂」')
+    out += [f'第 {p} 頁的過場仍沒有完全被下一頁接住' for p in sorted(set(T['open_bridges']) & set(d.get('prev_bridges') or []))]
+    out += [f'預期的問與答「{q[:20]}」在畫面上仍找不到答案' for q in no_answer(d) if q in (d.get('prev_qno') or [])]
+    return list(dict.fromkeys(out))
+
+
+def auto_ok(d):
+    """使用者在更早的輪次授權過照建議修，而且沒有修過仍沒解決的問題：這一輪可以直接修、直接重審。授權當輪的問題照樣要逐題問。"""
+    g = d.get('auto_fix') or {}
+    return bool(g.get('text')) and d.get('round', 1) > g.get('round', 0) and not deck_repeated(d)
 
 
 def build_deck_input(info, d, code):
@@ -768,14 +791,22 @@ def prepare(a, codes_out=None, deck_code_out=None, source_code_out=None):
     if keep_others and od and od.get('hash') == deck_hash(info, key, qs, brs) and set((od.get('reviews') or {})) == set(reviewers): res['deck'] = od
     else:
         stuck = deck_unresolved(od) if od else []
-        if stuck and not ((od or {}).get('decision') or (od or {}).get('user_ok')):   # v10.2.0（A4）：未決問題要先問使用者，不能自己修了就重審
+        asked = bool((od or {}).get('decision') or (od or {}).get('user_ok')); auto = bool(stuck) and not asked and auto_ok(od)   # 議題 #35：一次授權
+        if stuck and not asked and not auto:   # v10.2.0（A4）：未決問題要先問使用者，不能自己修了就重審
             print(f'✖ 整份層級審稿第 {od.get("round", 1)} 輪還有未決問題，沒有使用者的決定就不能重審：', file=sys.stderr)
             for x in stuck[:8]: print('    - ' + x, file=sys.stderr)
+            if (od.get('auto_fix') or {}).get('text') and deck_repeated(od): print('  使用者授權過照建議修，但下面的問題修過一次仍沒解決，要停下來問他：' + '；'.join(deck_repeated(od)[:4]), file=sys.stderr)
             print('  先把「修不修」的決策題問使用者（每題寫出建議怎麼修、不修的後果），拿到回覆後把使用者的原話記下：'
                   '\n    readability_review.py import 簡報.pptx --deck --decision="使用者原話"（決定修；至少 6 字）'
                   '\n    readability_review.py import 簡報.pptx --deck --user-ok="使用者原話"（決定保留；至少 6 字）'
+                  '\n    使用者另外同意「之後同類的問題照建議修、交付時一次告訴他」時，再加 --auto-fix="使用者原話"（從下一輪起生效）'
                   '\n  記下之後再 prepare 重審；不可代替使用者填寫。紀錄沒有被動。', file=sys.stderr); sys.exit(3)
         d, dcode = new_deck(info, key, qs, reviewers, od, brs); res['deck'] = d
+        if auto:   # 記下這一輪依授權修了什麼，交付時一次列給使用者
+            was = od.get('heads') or {}
+            edits = [{'page': int(p), 'before': was.get(p) or [], 'after': d['heads'].get(p) or []} for p in sorted(set(was) | set(d['heads']), key=int) if was.get(p) != d['heads'].get(p)]
+            d['auto_history'].append({'round': od.get('round', 1), 'items': stuck, 'edits': edits})
+            print(f'第 {od.get("round", 1)} 輪的 {len(stuck)} 項未決問題依使用者的授權直接修正並重審；交付時會列出。要保留不修、增減頁數、刪內容、改核心訊息或缺資料時，仍要先問使用者')
         if deck_code_out is not None: deck_code_out.append(dcode)
         open(os.path.join(rdir, 'deck_input.md'), 'w', encoding='utf-8').write(build_deck_input(info, d, dcode)); deck_files = ['deck_input.md']
         for f in os.listdir(rdir):
@@ -878,14 +909,20 @@ def _record_decision(a, res, res_path):
     """import --deck --decision／--user-ok（不帶 --file）：只記下使用者對整份層級未決問題的原話（v10.2.0，A4）。"""
     d = res.get('deck')
     if not isinstance(d, dict): die('驗收紀錄沒有整份層級欄位（deck）：請重新執行 prepare')
+    auto = (getattr(a, 'auto_fix', None) or '').strip()
+    if auto and auto != 'off':
+        if len(auto.replace(' ', '')) < 6: die('--auto-fix 要寫使用者授權的原話（至少 6 字），不是代填的「同意」或「好」')
+        if not deck_unresolved(d): die('--auto-fix 只在審稿有未決問題、問過使用者之後才能記：現在沒有未決問題，不需要授權')
     for name, val in (('decision', getattr(a, 'decision', None)), ('user_ok', getattr(a, 'user_ok', None))):
         val = (val or '').strip()
         if not val: continue
         if len(val.replace(' ', '')) < 6: die(f'--{name.replace("_", "-")} 要寫使用者的原話（至少 6 字），不是代填的「同意」或「好」')
         d[name] = val
+    if auto: d['auto_fix'] = None if auto == 'off' else {'text': auto, 'round': d.get('round', 1)}
     json.dump(res, open(res_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
     left = deck_unresolved(d)
     print('已記下使用者對整份層級的決定' + (f'（目前仍有 {len(left)} 項未決問題，修改後重審；保留的話交付摘要會列出使用者原話）' if left else '') + f'：{(d.get("decision") or "")[:40]} {(d.get("user_ok") or "")[:40]}'.rstrip())
+    if auto: print('已收回授權：之後每一輪的未決問題都要問使用者' if auto == 'off' else f'已記下使用者的授權（從下一輪起生效）：{auto[:60]}' + ('' if d.get('decision') or d.get('user_ok') else '；這一輪的問題仍要另外記 --decision 或 --user-ok'))
     return 0
 
 
@@ -938,7 +975,8 @@ def import_(a):
     if not os.path.exists(res_path): die(f'沒有驗收紀錄（{res_path}）：請先執行 prepare')
     res = json.load(open(res_path, encoding='utf-8'))
     if res.get('version') != RECORD_VERSION: die('驗收紀錄是舊版格式，請重新執行 prepare')
-    if getattr(a, 'deck_level', False) and not a.file and not a.reviewer and (getattr(a, 'decision', None) or getattr(a, 'user_ok', None)):
+    if getattr(a, 'auto_fix', None) and (not getattr(a, 'deck_level', False) or a.file or a.reviewer): die('--auto-fix 只用在整份層級、單獨記下使用者的授權：import --deck --auto-fix="使用者原話"（不帶 --reviewer、--file）')
+    if getattr(a, 'deck_level', False) and not a.file and not a.reviewer and (getattr(a, 'decision', None) or getattr(a, 'user_ok', None) or getattr(a, 'auto_fix', None)):
         rc = _record_decision(a, res, res_path)
         return _fill_deck(a, res, res_path) if rc == 0 and (a.verdict or a.fix) else rc
     if getattr(a, 'keep', None) and getattr(a, 'page', None) is None: die('--keep 只用在逐頁（--page=N）：整份層級的未決問題由使用者決定（--decision 或 --user-ok），原文比對用 --source --fix 或 --user-ok')
@@ -1093,7 +1131,7 @@ def main():
     p1 = sp.add_parser('prepare'); p1.add_argument('deck'); p1.add_argument('--out'); p1.add_argument('--audience')
     p1.add_argument('--pages'); p1.add_argument('--reviewers', type=int, choices=(1, 2), default=1); p1.add_argument('--dpi', type=int, default=80); p1.add_argument('--pack', action='store_true'); p1.add_argument('--questions'); p1.add_argument('--key'); p1.add_argument('--spec'); p1.add_argument('--bridges'); p1.add_argument('--source'); p1.add_argument('--source-only', dest='source_only', action='store_true')
     p3 = sp.add_parser('import'); p3.add_argument('deck'); p3.add_argument('--out'); p3.add_argument('--reviewer'); p3.add_argument('--kind'); p3.add_argument('--file')
-    p3.add_argument('--deck', dest='deck_level', action='store_true'); p3.add_argument('--verdict'); p3.add_argument('--fix'); p3.add_argument('--keep'); p3.add_argument('--user-ok', dest='user_ok'); p3.add_argument('--decision'); p3.add_argument('--page', type=int); p3.add_argument('--planned'); p3.add_argument('--source', dest='source_level', action='store_true')
+    p3.add_argument('--deck', dest='deck_level', action='store_true'); p3.add_argument('--verdict'); p3.add_argument('--fix'); p3.add_argument('--keep'); p3.add_argument('--user-ok', dest='user_ok'); p3.add_argument('--decision'); p3.add_argument('--auto-fix', dest='auto_fix'); p3.add_argument('--page', type=int); p3.add_argument('--planned'); p3.add_argument('--source', dest='source_level', action='store_true')
     p2 = sp.add_parser('verify'); p2.add_argument('deck'); p2.add_argument('--out')
     a = ap.parse_args()
     if a.cmd == 'prepare': prepare(a); return 0

@@ -397,6 +397,34 @@ def main():
         check(r.returncode == 0 and gate_load()['deck'].get('user_ok') == '使用者看過後同意保留這個轉折', 'A4：import --deck --user-ok（不帶 --file）也只記下原話')
         r = run('readability_review.py', 'import', deck, f'--out={gdir}', '--reviewer=A', '--kind=子代理')
         check(r.returncode != 0 and '找不到審稿結果檔' in r.stderr, 'A4：一般匯入沒給 --file：說明要給 --file，不當成只記決定')
+        print('3f-2. 一次授權：之後各輪照建議修，不必逐輪問（議題 #35）')
+        atxt = '使用者說之後同類的問題都照建議修'; gimp2 = lambda *x: run('readability_review.py', 'import', deck, f'--out={gdir}', '--deck', *x)
+        gate_setup(part); r = gimp2('--auto-fix=好'); check(r.returncode != 0 and not gate_load()['deck'].get('auto_fix'), '授權：少於 6 字（代填的「好」）被拒')
+        gate_setup(lambda r_: None); r = gimp2(f'--auto-fix={atxt}'); check(r.returncode != 0 and '沒有未決問題' in r.stderr, '授權：沒有未決問題（還沒問過使用者）時不能先記')
+        r = run('readability_review.py', 'import', deck, f'--out={gdir}', f'--page={p1}', f'--auto-fix={atxt}'); check(r.returncode != 0 and '只用在整份層級' in r.stderr, '授權：用在逐頁被拒')
+        gate_setup(part); r = gimp2(f'--auto-fix={atxt}'); rc, err = prep_err()
+        check(r.returncode == 0 and rc == 3 and '沒有使用者的決定' in err, '授權當輪：只有授權、沒有這一輪的決定，仍不能重審')
+        def auto_round2(mut=lambda d_: None, off=False):   # 第 1 輪問過並取得授權 → 重審 → 第 2 輪審稿結果由 mut 決定
+            gate_setup(part); gimp2(f'--decision={dtxt}', f'--auto-fix={atxt}'); rc_, _ = prep_err(); r_ = gate_load(); d_ = r_['deck']
+            assert rc_ == 0 and d_['round'] == base['deck']['round'] + 1, '第 2 輪沒有準備好'
+            for k in d_['reviews']: d_['reviews'][k] = copy.deepcopy(base['deck']['reviews'][k]); d_['reviews'][k]['prev'] = [{'id': 'P1', 'status': '已解決'}]
+            d_['changed'] = [int(p1)]; mut(d_); json.dump(r_, open(os.path.join(gdir, 'readability_result.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+            if off: gimp2('--auto-fix=off')
+            return prep_err()
+        newjump = lambda d_: d_['reviews']['A'].__setitem__('jumps', [{'page': int(p1), 'desc': '測試：第二輪新提的跳躍'}])
+        rc, err = auto_round2(newjump); nd = gate_load()['deck']; ah = nd.get('auto_history') or []
+        check(rc == 0 and nd['round'] == base['deck']['round'] + 2 and len(ah) == 1 and '新提的跳躍' in ''.join(ah[0]['items']) and nd['auto_fix']['text'] == atxt and nd['decision_history'] == [dtxt], '授權後：第 2 輪新的未決問題可直接重審，問題記進 auto_history，授權沿用，不冒充使用者的決定')
+        def chg(d_): newjump(d_); d_['heads'][str(p1)] = ['改之前的標題']
+        rc, _ = auto_round2(chg); ah = gate_load()['deck'].get('auto_history') or []
+        check(rc == 0 and [e['page'] for e in ah[0]['edits']] == [int(p1)] and ah[0]['edits'][0]['before'] == ['改之前的標題'] and ah[0]['edits'][0]['after'], '授權後：改過的標題與重點句，前後都記下')
+        rc, err = auto_round2(newjump, off=True); check(rc == 3 and '沒有使用者的決定' in err, '使用者收回授權後：第 2 輪的未決問題又要逐題問')
+        rc, err = auto_round2(lambda d_: d_['reviews']['A'].__setitem__('prev', [{'id': 'P1', 'status': '未解決'}])); check(rc == 3 and '修過一次仍沒解決' in err, '授權後：上一輪的問題標「未解決」，仍要停下來問')
+        def sameb(d_): b = d_['reviews']['A']['bridges'][1]; b['answered'] = '沒有'; d_['prev_bridges'] = [int(b['page'])]
+        rc, err = auto_round2(sameb); check(rc == 3 and '過場仍沒有' in err, '授權後：同一個過場第二次沒接住，仍要停下來問')
+        def sameq(d_): q = d_['reviews']['A']['questions'][0]; q['answered'] = '沒有'; d_['prev_qno'] = [q['q']]
+        rc, err = auto_round2(sameq); check(rc == 3 and '仍找不到答案' in err, '授權後：同一題問與答第二次找不到答案，仍要停下來問')
+        auto_round2(newjump); gd = gate_load(); gd['deck']['reviews'] = {k: dict(copy.deepcopy(v), jumps=[{'page': int(p1), 'desc': '測試：想保留的跳躍'}]) for k, v in base['deck']['reviews'].items()}; gd['deck']['changed'] = [int(p1)]
+        P_ = rr._verify_deck(gd['deck'], list(gd['deck']['reviews']), gdir); check(any('頁序跳躍' in x for x in P_), '授權後：想保留不修，verify 仍要使用者同意（user_ok）')
         print('3g. 第 2 輪起的整份層級審稿：上一輪問題逐項標記，沒改過的頁上的新意見只算建議（v10.27，B-3）')
         jp1 = [{'page': int(p1), 'desc': '測試：第一輪指出的跳躍'}]
         gate_setup(lambda r_: (part(r_), r_['deck']['reviews']['A'].__setitem__('jumps', jp1), r_['deck'].__setitem__('decision', '使用者說先修標題再重審')))
