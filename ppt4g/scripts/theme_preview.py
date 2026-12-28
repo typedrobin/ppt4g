@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""配色主題總覽圖：8 種主題各一頁封面＋一頁內容（圖表＋數字卡），拼成一張總覽圖。規劃階段請使用者選配色主題時給他看。
+"""配色主題總覽圖：每種主題各一頁封面＋一頁內容（圖表＋數字卡），拼成一張總覽圖。規劃階段請使用者選配色主題時給他看。
 用法：python3 scripts/theme_preview.py [--white] [--aspect=16:9|4:3] [--out=路徑.jpg]（約 1 分鐘；需要 node、soffice、pdftoppm）
 兩種用法（背景資料夾的內容每次部署都不同，所以不能把有背景的預覽固定附在技能包裡）：
   · 現場版（預設）：依「目前」背景資料夾渲染（使用者的圖優先，沒有就用預設圖）；有背景圖就是「該圖轉成各主題色」的樣子，資料夾空的＝白底。預設輸出 ./theme_preview_live.jpg（工作目錄），不動技能包裡的檔案。
-  · --white（維護用）：一律白底，不管背景資料夾有什麼；預設輸出 assets/theme_preview.jpg，也就是隨技能包附上、背景資料夾空的時候給使用者看的那張。改了主題色票才需要重做。"""
-import glob, os, shutil, subprocess, sys, tempfile
+  · --white（維護用）：一律白底，不管背景資料夾有什麼；預設輸出 assets/theme_preview.jpg，也就是隨技能包附上、背景資料夾空的時候給使用者看的那張。新增主題或改了色票才需要重做。"""
+import glob, json, os, shutil, subprocess, sys, tempfile
 from PIL import Image, ImageDraw, ImageFont
 from soffice_run import to_pdf, SofficeError
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -12,7 +12,7 @@ args = dict(a.lstrip('-').split('=', 1) for a in sys.argv[1:] if a.startswith('-
 WHITE = '--white' in sys.argv
 aspect = args.get('aspect', '16:9')
 out = args.get('out', os.path.join(ROOT, 'assets', 'theme_preview.jpg') if WHITE else os.path.join(os.getcwd(), 'theme_preview_live.jpg'))
-themes = ['葡萄紫', '海軍藍', '湖水藍', '森林綠', '橄欖金', '陶土橘', '石榴紅', '石墨灰']
+themes = list(json.load(open(os.path.join(ROOT, 'themes.json'), encoding='utf-8')))   # 新增配色時自動跟著多一格
 CONTENT_PAGE = 5   # example_spec.json：封面1、大綱2、卡片3、流程4、圖表＋數字卡5
 tmp = tempfile.mkdtemp(prefix='themeprev_')
 try:
@@ -39,7 +39,7 @@ try:
     w, h = shots[0][1].size; pad, lab = 14, 34
     try: font = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 22)
     except Exception: font = ImageFont.load_default()
-    cols, rows = 2, 4; cw = w * 2 + pad; ch = h + lab
+    cols = 2; rows = -(-len(shots) // cols); cw = w * 2 + pad; ch = h + lab
     sheet = Image.new('RGB', (cols * cw + (cols + 1) * pad * 2, rows * ch + (rows + 1) * pad), 'white'); d = ImageDraw.Draw(sheet)
     for i, (t, a, b) in enumerate(shots):
         x = pad * 2 + (i % cols) * (cw + pad * 2); y = pad + (i // cols) * (ch + pad)
