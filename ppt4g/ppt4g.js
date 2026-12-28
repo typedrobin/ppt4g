@@ -1,4 +1,4 @@
-// ppt4g 簡報輔助程式。用法見 example.js（版面型錄）與 example_*.js（各類圖解型錄）。一個 process 只做一份簡報。
+// ppt4g 簡報輔助程式。用法見 example.js（版面型錄）；圖解範例用 node make.js --block=類型 查。一個 process 只做一份簡報。
 // const V = require('<skill 資料夾>/ppt4g.js'); const pres = V.create({ title, sections });
 const path = require('path');
 const pptxgen = require('pptxgenjs');
