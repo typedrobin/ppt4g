@@ -40,9 +40,11 @@ def _solid(sh):   # 不透明的實心填色才會蓋住字
 
 def clipped(slide, words, tol=5.0):
     """找被方塊切掉的字。words：[(x0,y0,x1,y1,文字)]，單位為點。回傳 [(原因, 文字)]。
-    上下只看字框中間六成（字型的上下留白不算字），超過 tol 點才算；文字框要幾乎整個在方塊裡，才當成「這個方塊的字」，所以刻意跨出方塊的標籤不會誤報。"""
+    上下只看字框中間六成（字型的上下留白不算字），超過 tol 點才算；文字框要幾乎整個在方塊裡，才當成「這個方塊的字」，所以刻意跨出方塊的標籤不會誤報。
+    頁面底部的備忘稿小字（notes-line）不檢查；同一個詞也出現在橫幅時，靠位置與字高（16pt 的字框約 19 點，內文 24pt 以上至少 28 點）分辨是哪一邊的字。"""
     items = list(_shapes(slide.shapes)); sq = lambda t: re.sub(r'\s', '', t)
     texts = [(z, sq(sh.text_frame.text), b) for z, (sh, *b) in enumerate(items) if sh.has_text_frame and sh.text_frame.text.strip() and sh.name != 'notes-line']
+    small = [(sq(sh.text_frame.text), b) for sh, *b in items if sh.name == 'notes-line' and sh.has_text_frame]
     boxy = lambda sh: (g := sh._element.find('.//{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom')) is not None and g.get('prst') in ('rect', 'roundRect', 'ellipse')   # 弧形、箭頭等外框比實際圖形大很多，不能拿外框比對
     fills = [(z, sh, b) for z, (sh, *b) in enumerate(items) if boxy(sh) and not (sh.has_text_frame and sh.text_frame.text.strip()) and _solid(sh)]
     out = []
@@ -51,6 +53,7 @@ def clipped(slide, words, tol=5.0):
         cx, cy, q = (x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) * 0.2
         r = (x0, y0 + q, x1, y1 - q)
         far = lambda b: max(b[0] - cx, 0, cx - b[2]) + max(b[1] - cy, 0, cy - b[3])
+        if y1 - y0 < 24 and any(sq(w) in t and far(b) == 0 for t, b in small): continue
         own = [(far(b), -z, z, b) for z, t, b in texts if sq(w) in t]
         if not own or min(own)[0] > IN: continue
         _, _, z, tb = min(own)
