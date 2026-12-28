@@ -879,6 +879,36 @@ function sequence(s, o) {
   });
 }
 
+// 連線標籤的擺放（議題 #12）：線全部畫完才畫標籤，原位（線的中點）的字沒被節點或別的標籤蓋到就不動；蓋到了才沿線滑動，再不行就往線的兩側移。
+// L：[{ text, accent, w, line:[{x,y}…]（由起點到終點的取樣點）, at:{x,y}（原位） }]；nodes：[{x,y,w,h}]；A：繪圖區。都擺不下時留在碰撞最少的位置，由畫面檢查擋下。
+const PILL_H = 0.6;
+const _pillW = (t) => Math.max(1.2, String(t).length * 0.34 + 0.5);
+const _samples = (a, b, curve) => Array.from({ length: 21 }, (_, i) => { const t = i / 20, u = 1 - t, mx = (a.x + b.x) / 2; return curve ? { x: u * u * u * a.x + 3 * u * t * mx + t * t * t * b.x, y: (u * u * u + 3 * u * u * t) * a.y + (3 * u * t * t + t * t * t) * b.y } : { x: u * a.x + t * b.x, y: u * a.y + t * b.y }; });
+function _placeLabels(s, L, nodes, A) {
+  const done = [], box = (p, w) => ({ x: p.x - w / 2, y: p.y - PILL_H / 2, w, h: PILL_H });
+  const area2 = (a, b, m) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + m) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + m);
+  const hit = (r) => nodes.concat(done).reduce((k, b) => k + area2(r, b, 0.06), 0);
+  const text = (r) => ({ x: r.x + 0.18, y: r.y + 0.08, w: r.w - 0.36, h: r.h - 0.16 });   // 字的範圍（標籤兩端的圓角與上下留白不算）
+  L.forEach((g) => {
+    let best = { p: g.at, hit: hit(box(g.at, g.w)), cost: 0 };
+    if (nodes.concat(done).some((b) => area2(text(box(g.at, g.w)), b, 0) > 0)) {
+      const n = g.line.length;
+      for (let i = 2; i < n - 2; i++) {
+        const c = g.line[i], q = g.line[i + 1], r = g.line[i - 1], d = Math.hypot(q.x - r.x, q.y - r.y) || 1, nx = -(q.y - r.y) / d, ny = (q.x - r.x) / d;
+        for (let k = -16; k <= 16; k++) {
+          const off = k * 0.1, p = { x: c.x + nx * off, y: c.y + ny * off }, b = box(p, g.w);
+          if (b.x < A.x || b.y < A.y || b.x + b.w > A.x + A.w || b.y + b.h > A.y + A.h) continue;
+          const cross = L.filter((o) => o !== g && o.line.some((v) => v.x > b.x && v.x < b.x + b.w && v.y > b.y && v.y < b.y + b.h)).length;   // 盡量不蓋到別條線
+          const h = hit(b), cost = Math.hypot(c.x - g.at.x, c.y - g.at.y) * 0.6 + Math.abs(off) * 1.5 + cross * 0.5;
+          if (h < best.hit - 1e-9 || (h <= best.hit + 1e-9 && cost < best.cost)) best = { p, hit: h, cost };
+        }
+      }
+    }
+    done.push(box(best.p, g.w));
+    pill(s, g.text, best.p.x, best.p.y, g.w, g.accent || 'core', 26);
+  });
+}
+
 // 通用節點圖（狀態機、資料流圖共用）：nodes 依 layout 排成列（或欄），edges 以邊界對邊界的箭頭連接
 function _graph(s, o, A, shape) {
   const lay = o.layout, byCol = o.dir === 'cols', L = lay.length, M = Math.max(...lay.map((r) => r.length));
@@ -892,14 +922,24 @@ function _graph(s, o, A, shape) {
   }));
   const pairs = {};
   o.edges.forEach((e) => { const k = [e.from, e.to].sort().join('|'); (pairs[k] = pairs[k] || []).push(e); });
-  Object.values(pairs).forEach((arr) => arr.forEach((e, i) => {
+  const sz = (n) => (n.kind === 'start' ? [0.6, 0.6] : n.kind === 'end' ? [0.8, 0.8] : [nw, nh]), labels = [];
+  Object.values(pairs).forEach((arr) => arr.forEach((e) => {
     const p = pos[e.from], q = pos[e.to]; if (!p || !q || e.from === e.to) return;
-    const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1, off = arr.length > 1 ? (e.from < e.to ? 1 : -1) * 0.22 : 0, ox = -dy / len * off, oy = dx / len * off;
-    const sz = (n) => (n.kind === 'start' ? [0.6, 0.6] : n.kind === 'end' ? [0.8, 0.8] : [nw, nh]), sp = sz(p.n), sq = sz(q.n);
-    const a = _edgePt({ x: p.x + ox, y: p.y + oy }, sp[0], sp[1], dx, dy, 0.06), b = _edgePt({ x: q.x + ox, y: q.y + oy }, sq[0], sq[1], -dx, -dy, 0.06);
+    const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, sp = sz(p.n), sq = sz(q.n);
+    let a, b;
+    if (arr.length > 1) {   // 來回兩條線：各往自己行進方向的同一側移（反向時側邊自然相反，所以兩條會分開），有標籤時分開到兩個標籤並排或上下放得下
+      const w = Math.max(0, ...arr.map((x) => (x.label ? _pillW(x.label) + 0.15 : 0))), nx = Math.abs(uy), ny = Math.abs(ux);
+      const need = w ? Math.min(nx > 0.01 ? w / 2 / nx : 9, ny > 0.01 ? (PILL_H + 0.15) / 2 / ny : 9) : 0.22;
+      const room = Math.min(...[sp, sq].flatMap((z) => [nx > 0.01 ? (z[0] / 2 - 0.2) / nx : 9, ny > 0.01 ? (z[1] / 2 - 0.2) / ny : 9]));   // 線頭要留在節點的邊上
+      const off = Math.max(0.1, Math.min(Math.max(0.22, need), room)), ox = -uy * off, oy = ux * off;
+      // 從位移後的中心沿線走到節點邊框，再留 0.06 吋
+      const exit = (c, z, vx, vy, kx, ky) => { const t2 = Math.min(vx ? ((vx > 0 ? 1 : -1) * z[0] / 2 - kx) / vx : 99, vy ? ((vy > 0 ? 1 : -1) * z[1] / 2 - ky) / vy : 99) + 0.06; return { x: c.x + kx + vx * t2, y: c.y + ky + vy * t2 }; };
+      a = exit(p, sp, ux, uy, ox, oy); b = exit(q, sq, -ux, -uy, ox, oy);
+    } else { a = _edgePt(p, sp[0], sp[1], dx, dy, 0.06); b = _edgePt(q, sq[0], sq[1], -dx, -dy, 0.06); }
     conn(s, a.x, a.y, b.x, b.y, { color: V.R('D05CA8'), width: 4, dash: !!e.dash });
-    if (e.label) { const w = Math.max(1.2, e.label.length * 0.34 + 0.5); pill(s, e.label, (a.x + b.x) / 2, (a.y + b.y) / 2, w, e.accent || 'core', 26); }
+    if (e.label) labels.push({ text: e.label, accent: e.accent, w: _pillW(e.label), line: _samples(a, b), at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } });
   }));
+  _placeLabels(s, labels, Object.values(pos).map((p) => { const z = sz(p.n); return { x: p.x - z[0] / 2, y: p.y - z[1] / 2, w: z[0], h: z[1] }; }), A);
   Object.values(pos).forEach((p) => shape(s, p.x - nw / 2, p.y - nh / 2, nw, nh, p.n));
 }
 // 狀態機：o: { nodes:[{id,label,kind:'start'|'end'|undefined}], edges:[{from,to,label}], layout:[[id,…],[id,…]]（每個陣列一列）}
@@ -1017,21 +1057,25 @@ function graph(s, o) {
     return LR ? { x: along, y: cross } : { x: cross, y: along };
   });
   // 6 連線（先畫線再畫節點，節點蓋住線頭）。同一帶內的長邊穿過中繼點；跨帶的邊直接以弧線連接
+  const labels = [];
   E.forEach((e, k) => {
     const sg = segs[k], ch = sg.flip ? sg.chain.slice().reverse() : sg.chain;
     const sameBand = ch.every((idx) => bandOf(items[idx].layer) === bandOf(items[ch[0]].layer));
     let pts = ch.map((idx) => pos[idx]);
     if (!sameBand) pts = [pos[ch[0]], pos[ch[ch.length - 1]]];
+    const line = [];
     for (let t = 0; t < pts.length - 1; t++) {
       const p = pts[t], q2 = pts[t + 1], dx = q2.x - p.x, dy = q2.y - p.y, first = t === 0, last = t === pts.length - 2;
       const a2 = first ? _edgePt(p, nw, nh, dx, dy, 0.06) : p, b2 = last ? _edgePt(q2, nw, nh, -dx, -dy, 0.06) : q2;
       conn(s, a2.x, a2.y, b2.x, b2.y, { color: V.R('D05CA8'), width: 4, arrow: last, both: last && !!e.both, dash: !!e.dash, curve: pts.length === 2 && (LR ? Math.abs(dy) > 0.2 : Math.abs(dx) > 0.2) });
+      line.push(..._samples(a2, b2, pts.length === 2 && (LR ? Math.abs(dy) > 0.2 : Math.abs(dx) > 0.2)));
     }
     if (e.label) {
-      const m = Math.floor((pts.length - 1) / 2), p = pts[m], q2 = pts[m + 1], w = Math.max(1.2, e.label.length * 0.34 + 0.5);
-      pill(s, e.label, (p.x + q2.x) / 2, (p.y + q2.y) / 2, w, e.accent || 'core', 26);
+      const m = Math.floor((pts.length - 1) / 2), p = pts[m], q2 = pts[m + 1];
+      labels.push({ text: e.label, accent: e.accent, w: _pillW(e.label), line, at: { x: (p.x + q2.x) / 2, y: (p.y + q2.y) / 2 } });
     }
   });
+  _placeLabels(s, labels, N.map((x, i) => ({ x: pos[i].x - nw / 2, y: pos[i].y - nh / 2, w: nw, h: nh })), A);
   N.forEach((x, i) => node(s, pos[i].x - nw / 2, pos[i].y - nh / 2, nw, nh, x.label, { accent: x.accent || 'core', sub: x.sub, icon: nw > 2.8 ? x.icon : undefined, solid: !!x.solid, fs: nw < 3 ? 30 : 34, sfs: 28, center: true }));
 }
 
