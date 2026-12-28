@@ -58,6 +58,7 @@ try:   # v9.33：整份層級審稿摘要
     except Exception: _notes = []
     readability['deck'] = {'notes': _notes, 'round': dk.get('round', 0), 'key': dk.get('key', ''), 'questions': dk.get('questions', []), 'verdict': dk.get('verdict', ''), 'fix': dk.get('fix', ''),
                            'bridges': len(dk.get('bridges') or []), 'user_ok': dk.get('user_ok', ''), 'decision': dk.get('decision', ''), 'decision_history': dk.get('decision_history', []),
+                           'auto_fix': dk.get('auto_fix'), 'auto_history': dk.get('auto_history') or [],
                            'reviews': {k: {'kind': v.get('kind', ''), 'story_ok': v.get('story_ok', ''), 'storyline': v.get('storyline', ''), 'key_message': v.get('key_message', ''),
                                            'jumps': len(v.get('jumps') or []), 'bridged': {a_: sum(1 for b in (v.get('bridges') or []) if b.get('answered') == a_) for a_ in ('有', '部分', '沒有')}, 'answered': {a_: sum(1 for q in (v.get('questions') or []) if q.get('answered') == a_) for a_ in ('有', '部分', '沒有')}}
                                        for k, v in (dk.get('reviews') or {}).items()}}
@@ -118,7 +119,7 @@ else: print('\n原文比對：未做（素材有原文時，規格檔要寫 meta
 dkr = readability.get('deck')
 if dkr and dkr.get('reviews'):
     cutd = lambda s, n=48: (lambda x: x if len(x) <= n else x[:n] + '…')(re.sub(r'\s+', ' ', str(s or '')).strip())
-    print('\n整份層級審稿（標題串讀、過場、核心訊息、預期的問與答；腳本只能確認紀錄有填）' + ('【需抽查】' if (dkr['fix'] or dkr.get('user_ok')) else ''))
+    print('\n整份層級審稿（標題串讀、過場、核心訊息、預期的問與答；腳本只能確認紀錄有填）' + ('【需抽查】' if (dkr['fix'] or dkr.get('user_ok') or dkr.get('auto_history')) else ''))
     for k, v in dkr['reviews'].items():
         a_ = v['answered']
         b_ = v.get('bridged') or {}
@@ -126,6 +127,12 @@ if dkr and dkr.get('reviews'):
     print(f"  規劃的核心訊息：{cutd(dkr['key']) or '（未提供）'}｜對照：{dkr['verdict'] or '—'}" + ('' if dkr['questions'] else '｜未提供預期的問與答清單'))
     if dkr['fix']: print(f"    fix：{cutd(dkr['fix'], 80)}")
     for x in (dkr.get('decision_history') or []) + ([dkr['decision']] if dkr.get('decision') else []): print(f"    使用者對整份層級未決問題的決定（修）：{cutd(x, 80)}")
+    if (dkr.get('auto_fix') or {}).get('text'): print(f"    使用者授權之後同類的問題照建議修：{cutd(dkr['auto_fix']['text'], 80)}")
+    for h in dkr.get('auto_history') or []:   # 議題 #35：依授權修正、沒有逐題問過的，全部列出
+        print(f"    第 {h.get('round', '?')} 輪依授權直接修正（沒有逐題問過，請告訴使用者）：{len(h.get('items') or [])} 項")
+        for x in h.get('items') or []: print(f"      - 問題：{cutd(x, 90)}")
+        for e in h.get('edits') or []: print(f"      - 第 {e.get('page')} 頁標題或重點句：{cutd('｜'.join(map(str, e.get('before') or [])) or '（沒有這頁）', 60)} → {cutd('｜'.join(map(str, e.get('after') or [])) or '（刪掉這頁）', 60)}")
+        if not h.get('edits'): print('      - 標題與重點句沒有改；改了哪些內文請另外說明')
     if dkr.get('user_ok'): print(f"    使用者同意保留（跳躍／串讀部分／過場沒接住）：{cutd(dkr['user_ok'], 80)}")
     if dkr.get('notes'):
         print(f"  第 {dkr.get('round', '?')} 輪新提出、只算建議的意見（落在上一輪之後沒改過的頁，沒有擋）：{len(dkr['notes'])} 項")
