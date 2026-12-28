@@ -66,7 +66,11 @@ def fix_chart(data, stats):
         for ser in ac.findall('{%s}ser' % C):
             sp = ser.find('{%s}spPr' % C); fill = sp.find('{%s}solidFill' % A) if sp is not None else None
             if fill is None or not len(fill) or fill[0].find('{%s}alpha' % A) is None: continue
-            for old in sp.findall('{%s}ln' % A): sp.remove(old)
+            olds = sp.findall('{%s}ln' % A)
+            if len(olds) == 1 and fill.getnext() is olds[0] and olds[0].get('w') == '25400':   # 已補好就不動，否則 --check 永遠回報有問題、關卡會誤擋（議題 #20）
+                c0 = olds[0].find('{%s}solidFill/*' % A)
+                if c0 is not None and c0.tag == fill[0].tag and c0.get('val') == fill[0].get('val') and not len(c0): continue
+            for old in olds: sp.remove(old)
             ln = etree.Element('{%s}ln' % A); ln.set('w', '25400'); col = etree.SubElement(etree.SubElement(ln, '{%s}solidFill' % A), fill[0].tag); col.set('val', fill[0].get('val'))
             fill.addnext(ln); changed = True
     ch, pa = root.find('{%s}chart' % C), root.find('{%s}chart/{%s}plotArea' % (C, C))

@@ -6,6 +6,9 @@
 [example] 警告 第13頁：標題只有立場詞、沒有具體對比或數字（提示：加入數字、對比、問句、兩段式或明確成果，讓觀眾一眼知道結論；不必為了通過檢查硬塞數字）
 [example_compare] schema 驗證通過
 [example_compare] 共 18 頁；錯誤 0，警告 16
+[example_compare] 放行 圖解類型「bubble」用了 3 次（第 10、11、13 頁），同一圖解類型最多 2 次；請對照 SKILL.md「圖解速選」，換成其他能回答該頁問題的圖解類型
+[example_compare] 放行 第17頁：結尾頁前最後一張內容頁看不出是「結論／下一步」（標題或重點句宜含：結論、總結、下一步、行動、建議）
+[example_compare] 放行 缺 pick：第 1、2、3、4、5、6、7、8、9、10、11、12 頁等共 14 頁有圖解卻沒有 pick；每個圖解頁都要在 V.page 的選項寫 pick: { group: '問題群組名稱', why: '為什麼選這個、不選同組哪個' }（見 SKILL.md「圖解速選」；先找問題群組，再比同組候選的適合條件）
 [example_compare] 視覺檢查：18 頁，警告 0
 [example_compare] 警告 全份標題平均只有 N em；字數少本身不是問題；請確認標題含結論，不要寫成名詞短語
 [example_compare] 警告 全份重點句平均只有 N em（48pt 一行約 24 em，帶圖示約 21 em）；請確認重點句補充標題未說的支撐，並給出完整結論
@@ -25,6 +28,10 @@
 [example_compare] 警告 第8頁：標題「一問一答看出差別」缺乏洞察訊號（提示：加入數字、對比、問句、兩段式或明確成果，讓觀眾一眼知道結論；不必為了通過檢查硬塞數字）
 [example_data] schema 驗證通過
 [example_data] 共 21 頁；錯誤 0，警告 15
+[example_data] 放行 圖解選型：第 1 頁與第 3 頁都用「kpi」的同一個變體「grid」；第二次要換變體（可用的變體：node make.js --block=kpi），或在後一頁寫 variantOk（≥10 字）說明理由
+[example_data] 放行 圖解類型「kpi」用了 3 次（第 1、2、3 頁），同一圖解類型最多 2 次；請對照 SKILL.md「圖解速選」，換成其他能回答該頁問題的圖解類型
+[example_data] 放行 第20頁：結尾頁前最後一張內容頁看不出是「結論／下一步」（標題或重點句宜含：結論、總結、下一步、行動、建議）
+[example_data] 放行 缺 pick：第 1、2、3、4、5、6、7、8、9、10、11、12 頁等共 14 頁有圖解卻沒有 pick；每個圖解頁都要在 V.page 的選項寫 pick: { group: '問題群組名稱', why: '為什麼選這個、不選同組哪個' }（見 SKILL.md「圖解速選」；先找問題群組，再比同組候選的適合條件）
 [example_data] 視覺檢查：21 頁，警告 0
 [example_data] 警告 全份標題平均只有 N em；字數少本身不是問題；請確認標題含結論，不要寫成名詞短語
 [example_data] 警告 全份重點句平均只有 N em（48pt 一行約 24 em，帶圖示約 21 em）；請確認重點句補充標題未說的支撐，並給出完整結論
@@ -43,6 +50,11 @@
 [example_data] 警告 第8頁：標題缺乏洞察訊號（提示：加入數字、對比、問句、兩段式或明確成果，讓觀眾一眼知道結論；不必為了通過檢查硬塞數字）
 [example_flow] schema 驗證通過
 [example_flow] 共 21 頁；錯誤 0，警告 14
+[example_flow] 放行 圖解選型：第 4 頁與第 20 頁都用「process」的同一個變體「vertical」；第二次要換變體（可用的變體：node make.js --block=process），或在後一頁寫 variantOk（≥10 字）說明理由
+[example_flow] 放行 圖解類型「cycle」用了 4 次（第 13、17、18、19 頁），同一圖解類型最多 2 次；請對照 SKILL.md「圖解速選」，換成其他能回答該頁問題的圖解類型
+[example_flow] 放行 圖解類型「process」用了 6 次（第 1、2、3、4、5、20 頁），同一圖解類型最多 2 次；請對照 SKILL.md「圖解速選」，換成其他能回答該頁問題的圖解類型
+[example_flow] 放行 第20頁：結尾頁前最後一張內容頁看不出是「結論／下一步」（標題或重點句宜含：結論、總結、下一步、行動、建議）
+[example_flow] 放行 缺 pick：第 1、2、3、4、5、6、7、8、9、10、11、12 頁等共 20 頁有圖解卻沒有 pick；每個圖解頁都要在 V.page 的選項寫 pick: { group: '問題群組名稱', why: '為什麼選這個、不選同組哪個' }（見 SKILL.md「圖解速選」；先找問題群組，再比同組候選的適合條件）
 [example_flow] 視覺檢查：21 頁，警告 0
 [example_flow] 警告 全份標題平均只有 N em；字數少本身不是問題；請確認標題含結論，不要寫成名詞短語
 [example_flow] 警告 全份重點句平均只有 N em（48pt 一行約 24 em，帶圖示約 21 em）；請確認重點句補充標題未說的支撐，並給出完整結論
@@ -60,6 +72,12 @@
 [example_flow] 警告 第8頁：標題缺乏洞察訊號（提示：加入數字、對比、問句、兩段式或明確成果，讓觀眾一眼知道結論；不必為了通過檢查硬塞數字）
 [example_hierarchy] schema 驗證通過
 [example_hierarchy] 共 16 頁；錯誤 0，警告 10
+[example_hierarchy] 放行 圖解選型：第 1 頁與第 6 頁都用「tree」的同一個變體「v」；第二次要換變體（可用的變體：node make.js --block=tree），或在後一頁寫 variantOk（≥10 字）說明理由
+[example_hierarchy] 放行 圖解選型：第 3 頁與第 15 頁都用「pyramid」的同一個變體「pyramid」；第二次要換變體（可用的變體：node make.js --block=pyramid），或在後一頁寫 variantOk（≥10 字）說明理由
+[example_hierarchy] 放行 圖解選型：第 3 頁與第 7 頁都用「pyramid」的同一個變體「pyramid」；第二次要換變體（可用的變體：node make.js --block=pyramid），或在後一頁寫 variantOk（≥10 字）說明理由
+[example_hierarchy] 放行 圖解類型「pyramid」用了 4 次（第 3、4、7、15 頁），同一圖解類型最多 2 次；請對照 SKILL.md「圖解速選」，換成其他能回答該頁問題的圖解類型
+[example_hierarchy] 放行 圖解類型「tree」用了 3 次（第 1、2、6 頁），同一圖解類型最多 2 次；請對照 SKILL.md「圖解速選」，換成其他能回答該頁問題的圖解類型
+[example_hierarchy] 放行 缺 pick：第 1、2、3、4、5、6、7、8、9、10、11、12 頁等共 15 頁有圖解卻沒有 pick；每個圖解頁都要在 V.page 的選項寫 pick: { group: '問題群組名稱', why: '為什麼選這個、不選同組哪個' }（見 SKILL.md「圖解速選」；先找問題群組，再比同組候選的適合條件）
 [example_hierarchy] 視覺檢查：16 頁，警告 0
 [example_hierarchy] 警告 全份標題平均只有 N em；字數少本身不是問題；請確認標題含結論，不要寫成名詞短語
 [example_hierarchy] 警告 全份重點句平均只有 N em（48pt 一行約 24 em，帶圖示約 21 em）；請確認重點句補充標題未說的支撐，並給出完整結論
@@ -73,6 +91,10 @@
 [example_hierarchy] 警告 第9頁：標題缺乏洞察訊號（提示：加入數字、對比、問句、兩段式或明確成果，讓觀眾一眼知道結論；不必為了通過檢查硬塞數字）
 [example_network] schema 驗證通過
 [example_network] 共 18 頁；錯誤 0，警告 13
+[example_network] 放行 圖解類型「graph」用了 5 次（第 11、12、13、14、17 頁），同一圖解類型最多 2 次；請對照 SKILL.md「圖解速選」，換成其他能回答該頁問題的圖解類型
+[example_network] 放行 圖解類型「net」用了 4 次（第 1、2、3、6 頁），同一圖解類型最多 2 次；請對照 SKILL.md「圖解速選」，換成其他能回答該頁問題的圖解類型
+[example_network] 放行 第17頁：結尾頁前最後一張內容頁看不出是「結論／下一步」（標題或重點句宜含：結論、總結、下一步、行動、建議）
+[example_network] 放行 缺 pick：第 1、2、3、4、5、6、7、8、9、10、11、12 頁等共 17 頁有圖解卻沒有 pick；每個圖解頁都要在 V.page 的選項寫 pick: { group: '問題群組名稱', why: '為什麼選這個、不選同組哪個' }（見 SKILL.md「圖解速選」；先找問題群組，再比同組候選的適合條件）
 [example_network] 視覺檢查：18 頁，警告 0
 [example_network] 警告 全份標題平均只有 N em；字數少本身不是問題；請確認標題含結論，不要寫成名詞短語
 [example_network] 警告 全份重點句平均只有 N em（48pt 一行約 24 em，帶圖示約 21 em）；請確認重點句補充標題未說的支撐，並給出完整結論
@@ -89,6 +111,8 @@
 [example_network] 警告 第9頁：77% 的內文小於 32pt，請加大字型大小或精簡文字
 [example_timeline] schema 驗證通過
 [example_timeline] 共 12 頁；錯誤 0，警告 10
+[example_timeline] 放行 第11頁：結尾頁前最後一張內容頁看不出是「結論／下一步」（標題或重點句宜含：結論、總結、下一步、行動、建議）
+[example_timeline] 放行 缺 pick：第 1、2、3、4、5、6、7、8、9、10、11 頁有圖解卻沒有 pick；每個圖解頁都要在 V.page 的選項寫 pick: { group: '問題群組名稱', why: '為什麼選這個、不選同組哪個' }（見 SKILL.md「圖解速選」；先找問題群組，再比同組候選的適合條件）
 [example_timeline] 視覺檢查：12 頁，警告 0
 [example_timeline] 警告 全份標題平均只有 N em；字數少本身不是問題；請確認標題含結論，不要寫成名詞短語
 [example_timeline] 警告 全份重點句平均只有 N em（48pt 一行約 24 em，帶圖示約 21 em）；請確認重點句補充標題未說的支撐，並給出完整結論

@@ -54,7 +54,23 @@ for ex in example example_flow example_timeline example_hierarchy example_networ
   python3 scripts/check_deck.py "$OUT/$ex.pptx" | sed "s/^/[$ex] /" | sed -E "$NORM" >>"$RES"
   python3 scripts/visual_check.py "$OUT/$ex.pptx" | sed "s/^/[$ex] /" >>"$RES"
   python3 scripts/schema_check.py "$OUT/$ex.pptx" | sed "s/^/[$ex] /" >>"$RES"      # 官方 schema 驗證
+  # 議題 #20：存檔時已修正過結構，再檢查一次必須沒有問題（修正程式每次都說「有修正」的話，正式簡報會被關卡誤擋、刪檔）
+  python3 scripts/fix_pptx.py "$OUT/$ex.pptx" --check >"$OUT/$ex.fix" 2>&1 || { echo "FAIL 存檔後再檢查仍有結構問題：$ex.js"; cat "$OUT/$ex.fix"; exit 1; }
+  # 範例的關卡降級為警告，被放行的必修項目逐項與基準比對，多出新的就失敗；印出的項數要和總數一致，避免明細漏印
+  N=$(sed -nE 's/.*PPT4G_ALLOW_VIOLATIONS=1：以下 ([0-9]+) 項.*/\1/p' "$OUT/$ex.log"); [ "${N:-0}" -eq "$(grep -c '^放行 ' "$OUT/$ex.log")" ] || { echo "FAIL 被放行的必修項目沒有逐項印出：$ex.js"; exit 1; }
+  grep '^放行 ' "$OUT/$ex.log" | sed "s/^/[$ex] /" >>"$RES"
 done
+# 議題 #20：不堆疊的面積圖用不放寬的關卡實際建置，檔案必須留得下來
+cat >"$OUT/area.js" <<'JS'
+const V = require(process.argv[2] + '/ppt4g.js');
+(async () => {
+  V.create({ title: '面積圖關卡測試' });
+  const s = V.page('測試頁', '兩組資料的走勢', { notes: '這是測試頁。'.repeat(40) }), labels = ['一月', '二月', '三月'];
+  V.chart(s, 'area', [{ name: '甲', labels, values: [3, 5, 4] }, { name: '乙', labels, values: [2, 3, 6] }], {});
+  await V.save(process.argv[3]);
+})().catch((e) => { console.error(e.message); process.exit(1); });
+JS
+PPT4G_ALLOW_VIOLATIONS=0 node "$OUT/area.js" "$PWD" "$OUT/area.pptx" >"$OUT/area.log" 2>&1 && [ -s "$OUT/area.pptx" ] || { echo "FAIL 不堆疊的面積圖被關卡誤擋"; tail -5 "$OUT/area.log"; exit 1; }
 # 全部圖解範例必須通過 diagram_schema 驗證，並能實際呼叫對應的圖解函式
 node maintaining/tests/check_diagram_examples.js >"$OUT/examples.log" 2>&1 || { echo "FAIL 圖解範例驗證未通過"; tail -8 "$OUT/examples.log"; exit 1; }
 node maintaining/tests/check_illus_rules.js >"$OUT/illus.log" 2>&1 || { echo "FAIL 插圖規則測試未通過"; tail -8 "$OUT/illus.log"; exit 1; }
