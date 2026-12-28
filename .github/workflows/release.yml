@@ -17,6 +17,8 @@ jobs:
       - run: |
           python3 -m unittest discover -s release
           python3 release/notes.py check
+      - name: 安裝檔打得出來，檔案數沒有超過上限
+        run: PACKAGE_DIR="$RUNNER_TEMP" sh ppt4g/maintaining/package.sh test
       - name: 改了技能就要附說明；發布 PR 要清掉小檔案
         if: github.event_name == 'pull_request'
         env:
@@ -39,8 +41,5 @@ jobs:
         run: |
           set -e
           V=$(grep -m1 '^目前版本：' ppt4g/maintaining/maintaining.md | sed 's/^目前版本：//')
-          N=$(find ppt4g -type f | wc -l)
-          echo "版本 $V，檔案數 $N"
-          [ "$N" -le 99 ]
-          zip -qr "ppt4g_$V.zip" ppt4g
+          sh ppt4g/maintaining/package.sh "${V#v}"
           python3 release/notes.py publish "ppt4g_$V.zip"

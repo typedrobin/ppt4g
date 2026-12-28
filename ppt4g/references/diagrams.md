@@ -26,7 +26,7 @@
 
 關卡會擋下：缺 `pick`、`group` 不存在、頁面的 `kind` 不屬於該群組、變體重複、種類不足。**只提醒、不擋**：`why` 少於 10 字、`why` 沒提到同組其他候選、位置偏誤。程式判斷不了理由好不好，所以不為了消掉提醒而湊字數；看到提醒時真的回頭比一次適合條件。
 
-**兩條路線規則相同**：用規格檔（`make.js`）時，`pick`、`firstOk`、`variantOk` 寫在頁面層級；直接呼叫 `D.*`（自己寫建置腳本）時，寫在 `V.page` 的選項裡，存檔前檢查，變體以呼叫時傳給 `D.*` 的 `variant`（`tree` 是 `dir`）為準。沒有 `pick` 的圖解頁在直接路線會合併成一條必修訊息（範例型錄 `example*.js` 以 `PPT4G_ALLOW_VIOLATIONS=1` 建置，所以只是放行訊息）。
+**兩條路線規則相同**：用規格檔（`make.js`）時，`pick`、`firstOk`、`variantOk` 寫在頁面層級；直接呼叫 `D.*`（自己寫建置腳本）時，寫在 `V.page` 的選項裡，存檔前檢查，變體以呼叫時傳給 `D.*` 的 `variant`（`tree` 是 `dir`）為準。沒有 `pick` 的圖解頁在直接路線會合併成一條必修訊息（範例 `example.js` 以 `PPT4G_ALLOW_VIOLATIONS=1` 建置，所以只是放行訊息）。
 
 **位置偏誤（只提醒）**：每份簡報依標題算出一個輪替位置，每個有 2 個以上候選的群組各有一個「本份建議順序第一個」。圖解頁（限屬於這類群組的頁）4 頁以上時，選到該候選的頁數超過一半（無條件捨去）會提醒；確認真的最適合就不用改，想讓提醒消失可在頁面層級寫 `firstOk`（至少 10 字的理由）。建議順序每份簡報不同，所以不會永遠偏袒同一個類型。`node make.js spec.json --check` 會逐頁列出同組候選與本份建議順序，並列出本份還沒用過的圖解類型。
 
@@ -116,7 +116,7 @@
 
 **尚無合適類型：Business Model Canvas（9 格）。** 在 24pt 下限內放不下，不做。（三個地平線已有 `D.horizons`；`D.curve` 只畫單一曲線，不要拿來畫三個地平線。）
 
-圖解類型另有多種變體（流程、樹狀、金字塔／漏斗、指標牆、時間軸橫／直、組成佔比的環圖／橫條；範圍以上方「有變體的圖解類型」為準）；函式分 `D.*` 與 `V.*` 兩組（`net` 一個函式涵蓋閘道、扇出、匯流三種）；型錄依回答的問題分檔：`example_flow.js`（流程與循環）、`example_timeline.js`（時間與規劃）、`example_hierarchy.js`（層級與樹）、`example_network.js`（關係與網路）、`example_compare.js`（比較與評估）、`example_data.js`（數據與指標）。
+圖解類型另有多種變體（流程、樹狀、金字塔／漏斗、指標牆、時間軸橫／直、組成佔比的環圖／橫條；範圍以上方「有變體的圖解類型」為準）；函式分 `D.*` 與 `V.*` 兩組（`net` 一個函式涵蓋閘道、扇出、匯流三種）；各類型的範例用 `node make.js --block=類型` 查。
 
 ### 圖解文字安全字數（比一般 ≤ 8 字更緊的欄位）
 
@@ -148,7 +148,7 @@
 
 超過字數或層數太多（16:9 有橫幅最多 5 層，其餘最多 6 層）是必修，訊息會寫出這個版位各圈最多幾個字；細節寫到 `notes`。
 
-這張表由 `maintaining/tests/check_overflow.js` 對照估算器驗證（每格放得下、多一字就警告）；估算器或圖解版面改了，那個測試會先失敗，再回來改這張表。
+這張表由儲存庫的測試（`check_overflow.js`）對照估算器驗證（每格放得下、多一字就警告）；估算器或圖解版面改了，那個測試會先失敗，再回來改這張表。
 
 ### 外形與 4:3 高度
 
@@ -162,7 +162,7 @@
 
 - 選圖解時的依循：4:3 簡報優先用偏直或通用；偏橫的在 4:3 會留白較多（建置時會提醒，只提醒、不擋）。16:9 不受影響。
 - 內容很多、需要更高時（例如甘特或 RACI 的列很多），在區塊自己傳 `h`（例如 `h:7.5`），以區塊為準。
-- 新增圖解類型時，要在 `diagram_shapes.json` 補上外形（`maintaining/tests/smoke.sh` 會檢查每個類型都有分類）。
+- 新增圖解類型時，要在 `diagram_shapes.json` 補上外形（儲存庫的 `smoke.sh` 會檢查每個類型都有分類）。
 
 ### 圖解頁並排插圖（選用）
 
@@ -184,7 +184,7 @@ D.net(s, { left:[{title,items:[…],cols}] 或 [{label,icon,sub}], leftTitle, ce
            centerH, edgeL, edgeR });                           // 閘道／扇出／匯流
 D.sync(s, {…同 net…});                                         // 雙向箭頭
 D.hub(s, { center:{label,icon}, spokes:[{label,icon,sub}], accent });
-// 節點建議 2～6 個：排成左右兩欄，節點不壓到中心方塊、連接線完整露出（maintaining/tests/check_hub_layout.js 把關）；7 個以上仍是舊的橢圓排法，會壓到中心方塊，請拆成兩頁或改用其他圖解
+// 節點建議 2～6 個：排成左右兩欄，節點不壓到中心方塊、連接線完整露出；7 個以上仍是舊的橢圓排法，會壓到中心方塊，請拆成兩頁或改用其他圖解
 D.stack(s, { link:'API 串接', layers:[{ label, sub, accent, items:[{label,icon,sub}] }, …] });   // 由上到下
 D.tree(s, { root:{ label, sub, icon, children:[…] } });
 D.pyramid(s, { levels:[{ label, sub, accent }, …] });          // 由上（窄）到下（寬）
@@ -205,13 +205,13 @@ D.transform(s, { before:{title,items:[…]}, after:{title,items:[…]} });      
 D.mindmap(s, { center, branches:[{ label, kids:[…] }]（2–4 個，左右對分） });
 D.honeycomb(s, { cells:[{label,sub,icon}]（3–5 個） });                                           // 左六角形簇＋右側逐項說明
 D.bridge(s, { from:{label,sub}, to:{label,sub}, steps:['…'（2–4 個）] });   // 4 步時每步 4 字剛好一行
-// 變體（同一種圖的不同樣子，範例見 example_flow.js、example_hierarchy.js、example_timeline.js、example_network.js、example_data.js；相鄰頁請換變體，不要連續用同一個樣子）
+// 變體（同一種圖的不同樣子；相鄰頁請換變體，不要連續用同一個樣子）
 D.process(s, { steps:[{label,sub,icon}], variant:'auto'|'cards'|'chevron'|'vertical'|'snake'|'loop', loopLabel });   // 流程；auto：≤3 步 cards、4–5 步 chevron、6–8 步 snake
 D.tree(s, { root, dir:'h' });                                   // 樹狀橫向（由左往右），葉子多時用
 D.pyramid(s, { levels, variant:'funnel' });                      // 漏斗（上寬下窄，轉換率、篩選）
 D.kpi(s, { tiles, variant:'list' });                             // 指標列表；tiles 超過 4 個自動改成多列小格
 D.timelineV(s, { items:[{label,body}], variant:'zigzag'|'left' });   // 垂直時間軸（左右交錯／靠左）
-// 補充圖解類型（範例見 example_flow.js、example_timeline.js、example_hierarchy.js、example_compare.js、example_data.js）
+// 補充圖解類型
 D.gantt(s, { periods:['1月',…], tasks:[{ label, from, to, done:0–1, accent }], milestones:[{ at, label }], today:3.4 });   // from／to 以「期」為單位，可用小數；任務 ≤6 列
 D.swot(s, { S:[…], W:[…], O:[…], T:[…] });                      // 每格 ≤3 條；不加橫幅時最舒適
 D.fishbone(s, { effect:'結果', causes:[{ label, items:['…'（≤3）] }] });   // 4–6 類，上下交錯
@@ -223,7 +223,6 @@ D.dataflow(s, { nodes:[{ id, label, sub, kind:'ext'|'proc'|'store' }], edges:[{ 
 D.harvey(s, { options:['方案 A',…], criteria:[{ label, scores:[0–4,…] }], best:索引 });   // 0＝不符合，4＝完全符合；best 高亮該欄
 D.org(s, { root:{ name, title, children:[…] } });               // 組織圖（深度 ≤3）
 
-// 範例見 example_compare.js、example_data.js、example_hierarchy.js、example_network.js、example_timeline.js）
 D.spectrum(s, { left:'全人工', right:'全自動', points:[{ label, sub, at:0–1, accent, solid }]（≤6，上下交錯） });
 D.raci(s, { roles:['產品','工程'…], tasks:[{ label, assign:['R','A','C','I' 或 ''（與 roles 對齊）] }], legend:false });   // R 執行、A 核准、C 諮詢、I 知會；每列只放一個 A
 D.dialog(s, { turns:[{ who:'user'|'ai', text, note }]（≤4 輪） });                              // note＝右側便利貼標註
@@ -235,19 +234,17 @@ D.curve(s, { kind:'s'|'learning'|'hump', xLabel, yLabel, stages:[{ label, sub, f
 D.sankey(s, { columns:[[{ id, label, accent }]…]（2–4 欄）, flows:[{ from, to, value }], unit });   // 節點高度依流量自動換算；流量帶顏色跟隨來源
 D.share(s, { parts:[{ label, value, sub, accent }]（2–6 項）, variant:'donut'|'bar', center:'中心文字', decimals });
 
-// 範例見 example_hierarchy.js、example_compare.js、example_data.js）
 D.iceberg(s, { above:[{ label, sub }]（1–3）, below:[…]（1–5；有 sub 的項目約佔一吋高，放不下會警告）, aboveTitle:'看得見', belowTitle:'看不見' });   // 項目文字約 16 字內
 D.treemap(s, { items:[{ label, value, sub, accent }]（3–8，依大小自動排序與排版）, unit:'萬', decimals });          // 不給 unit 時顯示佔比；太小的方塊只放標籤與數字
 D.valuechain(s, { primary:[{ label, sub }]（3–5，每項約 10 字內）, support:[{ label }]（2–4）, margin:'利潤' });   // 上方支援活動、下方主要活動（咬合箭頭）、右側利潤
 D.forces(s, { center, top, bottom, left, right, sub:{ center, top, bottom, left, right } });                  // 五個方塊與四條指向中心的箭頭；sub 為選填的補充短句
-// 範例見 example_timeline.js）
 D.pictogram(s, { icon:'FaUser', rows:[{ label, value, total, accent }]（1–4 列）, total:10（每列預設總數，最多 30）, unit:'人' });   // 一排圖示，前 value 個用分類色、其餘中性灰；value 四捨五入成整數個圖示；右側顯示「value / total」；圖示須在圖示庫內；超過 10 個時自動排成多行
 D.gauge(s, { gauges:[{ label, value, sub, min, max, unit, accent }]（1–3 個）, min:0, max:100, unit:'%', zones:[{ to, accent }] });   // 半圓儀表加指針；沒給 zones：達成的部分上色，給 zones：整圈依門檻上色（例如 to:60 risk、to:85 cost、to:100 result）；label 約 8 字內、sub 約 10 字內
 D.heatmap(s, { rows:['列名'], cols:['欄名'], values:[[數字]]（列數×欄數，列 2–8、欄 2–8）, accent, unit, decimals, min, max, legend:false });   // 顏色由淺到深代表由小到大，格內直接寫數字，右下附 5 階色階；少數幾格遠高或遠低於其他格時，極端值自動用最深／最淺色並在色階另外標示，其他格才分得出深淺（自己指定 min／max 就照原比例）；values 的列數、欄數與 rows、cols 不符會報錯
 D.matrix(s, { columns:[{ label, sub, highlight }]（2–4 欄）, rows:[{ label, cells:['短語', …] }]（2–6 列；cells 數量要等於欄數）, labelW });   // 文字比較矩陣；highlight:true 的那一欄整欄上主角色、其餘中性，每格 ≤ 10 字
 D.horizons(s, { horizons:[{ label, sub }]（固定 3 個，由近到遠）, xLabel:'時間', yLabel:'貢獻' });   // 三條重疊曲線：1 現有業務先高後降、2 成長業務中段隆起、3 未來機會後段上升；下方三欄圖例。label 約 9 字內、sub 約 10 字內（欄寬約 5.2 吋）；不可並排插圖（縮寬後圖例折行）
 
-// 通用自動排版（沒有對應圖解類型時的後備；範例見 example_network.js）
+// 通用自動排版（沒有對應圖解類型時的後備）
 D.graph(s, { nodes:[{ id, label, sub, icon, accent, solid, layer }], edges:[{ from, to, label, dash, both }], dir:'LR'|'TB', perRow, strip });
 // 連線預設為平滑弧線（net／hub／swimlane／mindmap），傳 curve:false 改直線
 // 底層可自行組合：D.node / D.conn(s,x1,y1,x2,y2,{curve,both,dash,arrow,color,width}) / D.iso / D.core / D.lab
@@ -286,7 +283,7 @@ D.process(s, { variant:'vertical', steps:[{ label:'問題：…' }, { label:'為
 V.table(s, [['已知 Know','想知 Want','學到 Learned'], […], […]], [5.74, 5.74, 5.76], 3.95, [1.0, 1.4, 1.4, 1.4], 32);
 ```
 
-- **氣泡圖會重疊**：點數 ≤5、`size` 取 0.3–0.5。同一欄（`x` 相近）的兩點，`y` 要相差夠大，圓才不會相疊：兩點都是 `size` 0.3 時 ≥0.55，都是 0.4 時 ≥0.65，都是 0.5 時 ≥0.75（`maintaining/tests/check_trap_cases.js` 用圓心距驗證）。BCG 的「明星」與「金牛」最常見：例如 `y` 取 0.87 與 0.10。
+- **氣泡圖會重疊**：點數 ≤5、`size` 取 0.3–0.5。同一欄（`x` 相近）的兩點，`y` 要相差夠大，圓才不會相疊：兩點都是 `size` 0.3 時 ≥0.55，都是 0.4 時 ≥0.65，都是 0.5 時 ≥0.75。BCG 的「明星」與「金牛」最常見：例如 `y` 取 0.87 與 0.10。
 - **五個為什麼不要加 `sub`**：垂直流程每列只有 0.89 吋高，`label`＋`sub` 會被切掉（`lab()` 的溢出檢查會警告）。
 - **圖示**：圖示庫有 129 個，不在裡面的名稱會警告並省略圖示；先用 `node scripts/find_icon.js 中文詞` 查，查不到就改用 `FaLayerGroup`、`FaStar`。
 

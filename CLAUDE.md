@@ -11,7 +11,7 @@
 ## 修改
 - 一律在新分支做，**絕對不直接推送到 main**，一律走 PR；合併照「交付」的「合併」。GitHub 不一定會擋，所以要靠自己遵守。
 - 遵守 `ppt4g/maintaining/maintaining.md`。
-- 技能檔案數不得超過 99。新增檔案前先告訴我目前數量。
+- 安裝檔的檔案數不得超過 99（`release/exclude.txt` 列的不進安裝檔，不算；數量用 `sh ppt4g/maintaining/package.sh test` 看，看完刪掉產生的 zip）。新增檔案前先告訴我目前數量。只有維護時才用到的新檔案，放 `ppt4g/maintaining/` 或加進 `release/exclude.txt`。
 - 新引入任何依賴（Python、Node、系統工具）都先問我：claude.ai 那邊也要有才能用。
 - 不放金鑰、密碼或個人資料。
 

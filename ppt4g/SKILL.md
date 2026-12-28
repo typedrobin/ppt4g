@@ -200,7 +200,7 @@ description: "ppt4g（Intelligent Presentation Forge）— From Ideas to Impact�
 | 配色完整規則與圖解專用規則 | `references/colors.md` |
 | 手繪插圖：挑頁、張數、版面、畫法與製作（**每份簡報都要讀**） | `references/illustrations.md` |
 | 驗收、審稿、交付（走到第 6 步才讀） | `references/notes-verify.md` |
-| 修改本技能、回歸測試、新增圖解類型 | `maintaining/maintaining.md` |
+| 修改本技能、回歸測試、新增圖解類型 | 到儲存庫 https://github.com/typedrobin/ppt4g 修改（說明在 `ppt4g/maintaining/maintaining.md`，安裝檔裡沒有） |
 | 故障排除（腳本跑不起來、轉檔失敗、缺依賴時怎麼辦） | `references/troubleshooting.md` |
 
 圖示只能用 `icons.txt` 內的名稱（`node scripts/find_icon.js 火箭` 可查）。
