@@ -8,6 +8,7 @@
   python3 scripts/readability_review.py import  deck.pptx --deck --decision=… --auto-fix=使用者授權的原話   （使用者同意「之後同類的問題照建議修，交付時一次告訴他」；從下一輪起不必逐輪記 --decision。使用者收回時 --auto-fix=off）
   python3 scripts/readability_review.py import  deck.pptx --deck --verdict=一致|已修正後一致 --fix=說明   （不帶 --file，只補填整份層級的對照結果與修正說明；該層級要已有審稿結果）
   python3 scripts/readability_review.py import  deck.pptx --page=N [--planned=規劃結論] [--verdict=一致|已修正後一致] [--fix=說明]   （逐頁補填；該頁要已有審稿結果、簡報沒被改過）
+  python3 scripts/readability_review.py import  deck.pptx --page=N --user-ok=使用者同意保留的原話   （審了兩輪仍「部分懂」的頁：集中問使用者一次，同意保留才能記；沒記就不能交付）
   python3 scripts/readability_review.py import  deck.pptx --source --reviewer=A --kind=子代理|人工 --file=原文比對的JSON物件 [--fix=說明] [--user-ok=使用者原話]   （v10.25：原文比對；不帶 --file 時只補記 --fix／--user-ok）
   python3 scripts/readability_review.py verify  deck.pptx [--out=DIR]
 DIR 預設是 <簡報名>_review。審稿與驗收一律不能跳過：沒有獨立審稿者（子代理或人工）就沒有交付檔，主代理自己審不算。
@@ -18,7 +19,7 @@ prepare：由審稿用複本（review_copy.py）逐頁抽出畫面文字、渲�
          --pages 只重測指定頁（內容頁或非內容頁皆可；那幾頁的 reviews 與 verdict 會清空、換新驗證碼，planned 保留）。
          --source-only（v10.27）只重產原文比對資料，逐頁與整份層級的審稿、驗證碼都不動；用在只改了備忘稿、原文比對過期時（不能與 --pages 併用）。--reviewers=2 加第二位審稿者（同行視角）。
          --dpi 預設 80（16:9 頁面約 1600×900 px；細小的文字溢出與元件邊界在 60 dpi 容易看不清，再高則多數看圖模型會自動縮小，沒有幫助）。
-         --pack 另外產生 DIR/review_packet.zip（自成一包：input.md、圖片、指令、說明；不含驗收紀錄與備忘稿），沒有子代理可用時交給使用者轉給別的審稿者。
+         --pack 另外產生 DIR/review_packet.zip（自成一包：input.md、圖片、指令、說明；不含驗收紀錄與備忘稿），沒有子代理可用時交給使用者轉給別的審稿者。有原文比對時另外產生 DIR/review_packet_source.zip（含原文與備忘稿，要交給另一位審稿者）。
 import：把審稿者回傳的 JSON 匯入驗收紀錄（逐頁核對驗證碼、頁面沒被改過），並把原始檔存進 DIR/readability_raw/。--kind 只收「子代理」或「人工」。
 verify：檢查紀錄是否完整：每一頁（含非內容頁）都有紀錄、每位審稿者都有結果、類型（kind）是子代理或人工、驗證碼正確、原始檔在且沒被改；
         內容頁另需 planned 與 verdict（一致）、沒有「不懂」、判「部分懂」或有看不懂的詞的頁都有修正說明（fix）；視覺必修問題都有 fix；
@@ -222,6 +223,7 @@ PACK_README = '''# 審稿待審包
 2. 審稿者交回一個 JSON 陣列（prompt 末尾有格式），每頁都要有圖片底下的驗證碼。
 3. 把這份 JSON 交回給製作簡報的 AI，並說明審稿者是「人工」（真人，或另外開的獨立 AI 對話）。簡報在匯入結果、通過驗收之前不能交付。
 4. 包裡若有 deck_input.md 與 deck_prompt*.md，是「整份層級審稿」（只看標題串讀、核心訊息、預期的問與答，純文字、不看圖片）：另外交一份 JSON 物件（格式在 deck_prompt 末尾），同樣要抄 deck_input.md 開頭的驗證碼。
+5. 如果另外拿到 review_packet_source.zip（原文比對）：它含講者備忘稿，要交給**另一位**審稿者（或另開一個 AI 對話），不可以和這一包一起上傳。
 '''
 
 
@@ -244,6 +246,27 @@ def make_pack(out, rdir, pages, vis_pages, names, info, reviewers, auds, deck_fi
             for f in sorted(os.listdir(tmp)): z.write(os.path.join(tmp, f), f)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    return pk
+
+
+SOURCE_README = """# 原文比對待審包
+
+這一包要請審稿者拿原文對照簡報，找出說錯人、說得太肯定、與原文不符的地方。
+**這裡面有講者備忘稿，所以要交給另一位審稿者（真人，或另外開的獨立 AI 對話）**，不可以交給看 review_packet.zip 的那一位，也不要兩包一起上傳。
+
+怎麼做：
+1. 把這一包交給審稿者：真人照 source_prompt.md 的欄位填；AI 就上傳 source_input.md，把 source_prompt.md 的內容貼給它。
+2. 審稿者交回一個 JSON 物件（source_prompt.md 末尾有格式），要抄 source_input.md 開頭的驗證碼。
+3. 把這份 JSON 交回給製作簡報的 AI，說明這是「原文比對」的結果、審稿者是「人工」。沒有匯入之前不能交付。
+"""
+
+
+def make_source_pack(out, rdir):
+    """原文比對的待審包：獨立一個 zip。含備忘稿，不能和逐頁審稿的待審包放在一起（整包上傳時，逐頁審稿者就看得到備忘稿）。"""
+    pk = os.path.join(out, 'review_packet_source.zip')
+    prompt = open(os.path.join(rdir, 'source_prompt.md'), encoding='utf-8').read().replace(os.path.join(rdir, 'source_input.md'), 'source_input.md')
+    with zipfile.ZipFile(pk, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('README.md', SOURCE_README); z.writestr('source_prompt.md', prompt); z.write(os.path.join(rdir, 'source_input.md'), 'source_input.md')
     return pk
 
 
@@ -379,7 +402,10 @@ def auto_ok(d):
 
 def build_deck_input(info, d, code):
     pages = [p for p in sorted(info) if info[p]['kind'] == 'content']
-    L = ['# 整份簡報層級審稿資料', '', f'VERIFY CODE: {code}（把這組碼原樣抄進結果的 code 欄；沒開啟這個檔案就抄不出來）', '', f'## 一、各頁標題與重點句（依頁序，內容頁共 {len(pages)} 頁）', '']
+    L = ['# 整份簡報層級審稿資料', '', f'VERIFY CODE: {code}（把這組碼原樣抄進結果的 code 欄；沒開啟這個檔案就抄不出來）', '']
+    cover = info[1]['text'] if 1 in info and info[1]['kind'] == 'visual' else []   # 議題 #35：封面交代過的事，不該再被當成沒交代
+    if cover: L += ['## 封面（觀眾最先看到；只供參考，不算在論證裡）', '', '／'.join(cover), '']
+    L += [f'## 一、各頁標題與重點句（依頁序，內容頁共 {len(pages)} 頁）', '']
     for p in pages: L.append(f'第 {p} 頁：' + '／'.join(info[p].get('head') or ['（沒有文字）']))
     if d['questions']: L += ['', '## 二、預期的問與答（觀眾最可能提出）', ''] + [f'{i}. {q}' for i, q in enumerate(d['questions'], 1)]
     L += ['', '## 三、各頁完整畫面文字（回答預期的問與答時使用）', '']
@@ -396,7 +422,7 @@ def build_deck_input(info, d, code):
 
 def build_deck_prompt(rid, audience, input_path, nq, nb=0, np_=0):
     t = '''你是簡報的獨立審稿人（整份層級，審稿者 @@RID@@）。觀眾設定：@@AUD@@。
-這一輪不看個別頁面的版面，只看「整份簡報串起來行不行」。你只有一份資料：@@INPUT@@（純文字；請用 Read 開啟，不要開啟其他檔案；沒有備忘稿、沒有圖片）。
+這一輪不看個別頁面的版面，只看「整份簡報串起來行不行」。資料開頭若有「封面」，那是觀眾最先看到的字，只供參考：封面交代過的事不要再當成沒交代，也不要對封面提意見。你只有一份資料：@@INPUT@@（純文字；請用 Read 開啟，不要開啟其他檔案；沒有備忘稿、沒有圖片）。
 做@@N@@件事：
 （一）只看「一、各頁標題與重點句」，先不要看第三節：依序讀一遍，用 2–3 句寫出這串標題與重點句的論證（storyline）。判斷 story_ok：能懂＝讀完說得出前後因果，每頁都在推進同一個主張；部分懂＝大致連得起來，但有幾頁跳躍、重複或對不上；不懂＝讀不出一個論證。跳躍、重複或對不上的頁寫進 jumps（每項 {"page": 頁碼, "desc": "怎麼跳"}），沒有就給空陣列。同一個概念在不同頁換了叫法（例如一頁叫「召回率」、另一頁叫「命中率」，指標、方法、模型名稱都算）也寫進 jumps，desc 開頭加「命名：」並寫出兩種叫法與頁碼。
 （二）key_message：看完整份後，用一句話寫出「作者要你相信或去做什麼」。看不出來就寫「看不出來」，不要腦補。
@@ -692,6 +718,7 @@ def _prepare_source_only(a, deck, out, rdir, orig, info, source_code_out=None):
     open(os.path.join(rdir, 'source_input.md'), 'w', encoding='utf-8').write(build_source_input(info, notes, srcs, scode))
     open(os.path.join(rdir, 'source_prompt.md'), 'w', encoding='utf-8').write(build_source_prompt(os.path.join(rdir, 'source_input.md')))
     json.dump(res, open(res_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+    if getattr(a, 'pack', False): print(f'原文比對的待審包：{make_source_pack(out, rdir)}（含備忘稿：要交給另一位審稿者）')
     print(f'原文比對資料已重產（第 {sd["round"]} 輪；逐頁與整份層級的審稿、驗證碼都沒動）：{os.path.join(rdir, "source_prompt.md")}'
           '\n  交給獨立審稿者（子代理或人工），結果用 import --source --reviewer=A --kind=… --file=… 匯入；畫面也改過的頁仍要 prepare --pages=頁碼 重測。')
 
@@ -832,11 +859,14 @@ def prepare(a, codes_out=None, deck_code_out=None, source_code_out=None):
             if os.path.exists(os.path.join(rdir, f)): os.remove(os.path.join(rdir, f))
     json.dump(res, open(res_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
     pack = make_pack(out, rdir, pages, vis_pages, names, info, reviewers, auds, deck_files) if a.pack else None
+    spack = make_source_pack(out, rdir) if a.pack and src_files else None
+    if a.pack and not src_files and os.path.exists(os.path.join(out, 'review_packet_source.zip')): os.remove(os.path.join(out, 'review_packet_source.zip'))   # 舊的驗證碼已失效
     print(f'審稿資料已準備：{rdir}（內容頁 {len(pages)} 頁＋只查視覺 {len(vis_pages)} 頁；審稿者 {"、".join(reviewers)}；已移除備忘稿小字與備忘稿欄；交付檔不變）')
     for f in pfiles: print(f'  審稿者指令：{f}')
     print(f'  驗收紀錄：{res_path}')
     if pack: print(f'  待審包：{pack}（自成一包，不含紀錄與備忘稿）')
-    if src_files: print(f'  原文比對指令：{os.path.join(rdir, "source_prompt.md")}（含原文與備忘稿，不放進待審包；交給另一位獨立審稿者，結果用 import --source --reviewer=A --kind=… --file=… 匯入）')
+    if spack: print(f'  原文比對的待審包：{spack}（含原文與備忘稿：要交給另一位審稿者，不可和上面那包一起上傳）')
+    if src_files: print(f'  原文比對指令：{os.path.join(rdir, "source_prompt.md")}（含原文與備忘稿，不放進逐頁的待審包；交給另一位獨立審稿者，結果用 import --source --reviewer=A --kind=… --file=… 匯入）')
     elif not res.get('source'): print('  原文比對：沒做（沒給 --source，規格檔也沒有 meta.source）；素材是逐字稿、論文、文章等有原文的簡報要做')
     print('下一步（審稿者必須獨立於你：子代理或人工；你自己審不算，也沒有任何豁免，沒通過驗收就沒有交付檔）：'
           '\n  A. 有子代理工具：每位審稿者各開一個子代理，把指令檔交給它；把它回傳的 JSON 存成檔案，執行'
@@ -930,8 +960,12 @@ def _fill_fields(a, target, what):
     """補填 planned／verdict／fix：只改使用者在命令列給的欄位。"""
     given = {k: (getattr(a, k, None) or '').strip() for k in ('planned', 'verdict', 'fix')}
     given['kept'] = (getattr(a, 'keep', None) or '').strip()
+    given['user_ok'] = (getattr(a, 'user_ok', None) or '').strip() if what != '整份層級' else ''   # 整份層級的 user_ok 由 _record_decision 處理
     given = {k: v for k, v in given.items() if v}
-    if not given: die(f'{what}：要給 --verdict、--fix（逐頁另可給 --planned）至少一個')
+    if not given: die(f'{what}：要給 --verdict、--fix（逐頁另可給 --planned、--user-ok）至少一個')
+    if 'user_ok' in given:   # 議題 #14
+        if len(given['user_ok'].replace(' ', '')) < 6: die('--user-ok 要寫使用者同意保留的原話（至少 6 字），不是代填的「同意」')
+        if not any((v or {}).get('understood') == '部分懂' for v in (target.get('reviews') or {}).values()): die('--user-ok 用在逐頁時，只能用在審稿者判「部分懂」的頁；這一頁沒有。「不懂」一定要補強畫面後重審')
     if 'kept' in given:
         if what == '整份層級': die('--keep 只用在逐頁（--page=N）：整份層級的未決問題由使用者決定（--decision 或 --user-ok）')
         if not any((v or {}).get('issues') or str((v or {}).get('missing') or '').strip(' 。.') not in ('', '無', '沒有', 'none', 'None') for v in (target.get('reviews') or {}).values()): die('--keep 只用在審稿者提出的視覺問題（issues）或缺漏（missing）；這一頁兩者都沒有。看不懂、部分懂、看不懂的詞是觀眾感受，要補強畫面並寫 --fix')
@@ -1027,6 +1061,7 @@ def verify(a):
         except Exception as e: problems.append(f'驗收紀錄不是有效的 JSON：{res_path}（{e}）')
     if res is not None and res.get('version') != RECORD_VERSION:
         problems.append('驗收紀錄是舊版格式（沒有審稿者類型與驗證碼），不能用來驗收：請重新執行 prepare，並用 import 匯入審稿結果'); res = None
+    half, half2 = [], []   # 議題 #14：仍「部分懂」、沒有使用者同意保留的頁（第 1 輪、第 2 輪起）
     agg = {'kind': [], 'code': [], 'raw': [], 'xref': []}   # 類型、驗證碼、原始檔、與原始檔不一致的問題常常整份一起出現，合併成一行
     raw_cache = {}   # 原始檔路徑 → 解析後的結果陣列（None＝讀不出來）
     fixbook, fix_short, fix_noterm = {}, [], []   # v10.2.0（C2）：各頁修正說明（正規化後 → 頁碼）、太短的頁、有看不懂的詞卻沒點名的頁
@@ -1080,6 +1115,7 @@ def verify(a):
             if not str(e.get('planned', '')).strip(): problems.append(f'第 {p} 頁沒有填規劃結論（planned），無法對照')
             if e.get('verdict') not in VERDICTS: problems.append(f'第 {p} 頁尚未解決：對照結果（verdict）是「{e.get("verdict") or "未填"}」，要寫「一致」或「已修正後一致」')
             if cannot: problems.append(f'第 {p} 頁仍有審稿者看不懂（understood＝不懂）：補強畫面文字後，重測 prepare --pages={p}')
+            if partial and not cannot and not str(e.get('user_ok', '')).strip(): (half2 if e.get('round', 1) >= 2 else half).append(p)
             if partial and not str(e.get('fix', '')).strip(): problems.append(f'第 {p} 頁有審稿者只看懂一部分（understood＝部分懂）但沒有修正說明（fix）：補強畫面文字並說明怎麼修，或寫明為何接受')
             if terms and not str(e.get('fix', '')).strip(): problems.append(f'第 {p} 頁有看不懂的詞（{"、".join(dict.fromkeys(terms))}）但沒有修正說明（fix）：補上原位註解並說明，或寫明為何不需要')
             fx = str(e.get('fix', '')).strip()
@@ -1088,6 +1124,8 @@ def verify(a):
                 if len(re.sub(r'\s+', '', fx)) < FIX_MIN: fix_short.append(p)
                 tl = list(dict.fromkeys(terms))
                 if tl and not any(re.sub(r'\s+', '', t).casefold() in re.sub(r'\s+', '', fx).casefold() for t in tl): fix_noterm.append((p, tl))
+    if half: problems.append(f'第 {"、".join(map(str, half))} 頁審稿者只看懂一部分（部分懂），還沒重審過：先補強畫面文字，重新建置後 prepare --pages={",".join(map(str, half))} 重審；只寫 fix 不能放行')
+    if half2: problems.append(f'第 {"、".join(map(str, half2))} 頁重審後仍是「部分懂」：不能由你自己放行。把這幾頁集中成一次問使用者（每頁寫審稿者卡在哪裡、改過什麼、再改會怎麼改）；同意保留就逐頁用 import --page=頁碼 --user-ok="使用者原話" 記下，要改就改完重審')
     for k, ps in fixbook.items():
         if len(ps) > 1: problems.append(f'第 {"、".join(str(x[0]) for x in ps)} 頁的修正說明（fix）完全相同（「{ps[0][1][:24]}」）：每頁的 fix 要寫這一頁自己的情況，不能多頁共用同一句')
     if fix_short: problems.append(f'第 {"、".join(str(x) for x in fix_short)} 頁的修正說明（fix）少於 {FIX_MIN} 個字：寫明這頁怎麼修的，或為何接受')
