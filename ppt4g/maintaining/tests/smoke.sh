@@ -37,7 +37,15 @@ par_tests() {
   bgrun env -u PPT4G_OUT PPT4G_ALLOW_VIOLATIONS=0 python3 maintaining/tests/check_cover_outline.py >"$OUT/coveroutline.log" 2>&1 || { echo "FAIL 封面、大綱、置中、結尾頁測試未通過"; grep -E "^FAIL" "$OUT/coveroutline.log" | head -5; tail -3 "$OUT/coveroutline.log"; exit 1; }
   # v8.1：審稿用複本看不到備忘稿（植入標記，含原檔對照組）；脫稿可讀驗收與交付關卡沒做完就放不出去
   bgrun python3 maintaining/tests/check_readability_gate.py "$PO/example_spec.pptx" >"$OUT/rd.log" 2>&1 || { echo "FAIL 審稿用複本／脫稿可讀驗收／交付關卡測試未通過"; grep -E "FAIL|未通過" "$OUT/rd.log" | head -8; tail -3 "$OUT/rd.log"; exit 1; }
-  echo "OK 平行段落（背景圖轉色、封面大綱、脫稿可讀關卡）"
+  # 議題 #15：主題預覽真的跑一次（4:3＋目前的背景圖），每種配色都要有一格、彼此不同
+  bgrun env -u PPT4G_OUT PPT4G_ALLOW_VIOLATIONS=0 python3 scripts/theme_preview.py --aspect=4:3 --out="$OUT/theme.jpg" >"$OUT/theme.log" 2>&1 || { echo "FAIL 主題預覽產生失敗"; tail -5 "$OUT/theme.log"; exit 1; }
+  bgrun python3 -c "
+import json, sys
+from PIL import Image
+n = len(json.load(open('themes.json', encoding='utf8'))); im = Image.open('$OUT/theme.jpg').convert('RGB'); rows = -(-n // 2); W, H = im.size
+cells = {im.crop((W * (i % 2) // 2, H * (i // 2) // rows, W * (i % 2 + 1) // 2, H * (i // 2 + 1) // rows)).resize((60, 30)).tobytes() for i in range(n)}
+sys.exit(0 if len(cells) == n and W > 1000 and H > 1000 else f'主題預覽只有 {len(cells)} 種不同畫面，應有 {n} 種；尺寸 {im.size}')" >"$OUT/theme2.log" 2>&1 || { echo "FAIL 主題預覽內容不對"; cat "$OUT/theme2.log"; exit 1; }
+  echo "OK 平行段落（背景圖轉色、封面大綱、脫稿可讀關卡、主題預覽）"
 }
 ( par_tests ) >"$OUT/par.log" 2>&1 &
 PARPID=$!
@@ -94,6 +102,60 @@ node "$OUT/clip.js" "$PWD" "$OUT/clip.pptx" >"$OUT/clip.log" 2>&1 || { echo "FAI
 python3 scripts/visual_check.py "$OUT/clip.pptx" --gate >"$OUT/clip.txt" 2>&1; [ $? -eq 3 ] || { echo "FAIL 字被方塊切掉沒有擋下"; cat "$OUT/clip.txt"; exit 1; }
 for p in 1 2 3 4 8; do grep -q "^必修 第${p}頁：.*被方塊切掉" "$OUT/clip.txt" || { echo "FAIL 第 $p 頁字被切掉卻沒抓到"; cat "$OUT/clip.txt"; exit 1; }; done
 grep -qE "第[567]頁：.*被方塊切掉" "$OUT/clip.txt" && { echo "FAIL 正常頁被誤判成字被切掉"; cat "$OUT/clip.txt"; exit 1; }
+# 議題 #6：卡片、對照、流程的內文超出方塊要擋、剛好放得下的不可誤擋；章節副標英文名稱整個換行、折成 3 行要擋
+# 議題 #18：空白偵測的校準頁——故意留白的兩頁要提醒，內容充足的一頁不可提醒
+cat >"$OUT/calib.js" <<'JS'
+const V = require(process.argv[2] + '/ppt4g.js');
+(async () => {
+  V.create({ title: '校準測試', theme: '海軍藍' });
+  const t = '客服人員先看問題的難度再決定交給誰處理，簡單的用標準答案回覆，困難的轉給專家，每週整理一次常見問題。'.repeat(4);
+  const pg = (n) => V.page(n, '測試內文有沒有超框', { notes: '這是測試頁。'.repeat(40) }), it = (n, k) => Array.from({ length: n }, (_, i) => ({ head: '標題' + (i + 1), body: t.slice(0, k), icon: 'FaUsers' }));
+  V.cards(pg('三張放得下'), it(3, 40), {}); V.cards(pg('四張放得下'), it(4, 20), {});
+  V.compare(pg('對照放得下'), V.LAYOUT.top, 4.2, { head: '以前', body: t.slice(0, 60) }, { head: '現在', body: t.slice(0, 60) }, {});
+  V.flow(pg('流程放得下'), V.LAYOUT.top, it(3, 45).map(({ icon, ...x }) => x), { h: 4.2 });
+  V.cards(pg('三張超框'), it(3, 60), {}); V.cards(pg('四張超框'), it(4, 40), {});
+  V.compare(pg('對照超框'), V.LAYOUT.top, 4.2, { head: '以前', body: t.slice(0, 100) }, { head: '現在', body: t.slice(0, 100) }, {});
+  V.flow(pg('流程超框'), V.LAYOUT.top, it(3, 60).map(({ icon, ...x }) => x), { h: 4.2 });
+  V.T(pg('幾乎空白'), '只有一行字', { x: 3, y: 5, w: 8, h: 1, fontSize: 32 });
+  V.box(pg('下半空白'), 1.51, 3.95, 17.24, 2.6, V.ACC.core.main, 'card');
+  V.box(pg('內容充足'), 1.51, 3.95, 17.24, 5.4, V.ACC.core.main, 'card');
+  V.section('一、測', '從 CustomerServicePortal 到 AgenticRAGPlatform');          // 實際 2 行
+  V.section('一、測', '先接 CustomerServicePortalAPI 與 ChatGPT 平台');            // 總字寬放得進 2 行，但英文名稱不拆，實際要 3 行
+  await V.save(process.argv[3]);
+})().catch((e) => { console.error(e); process.exit(1); });
+JS
+node "$OUT/calib.js" "$PWD" "$OUT/calib.pptx" >"$OUT/calib.log" 2>&1 || { echo "FAIL 校準簡報建置失敗"; tail -5 "$OUT/calib.log"; exit 1; }
+python3 scripts/visual_check.py "$OUT/calib.pptx" --gate >"$OUT/calib.txt" 2>&1
+for p in 5 6 7 8; do grep -q "^必修 第${p}頁：.*被方塊切掉" "$OUT/calib.txt" || { echo "FAIL 第 $p 頁內文超出方塊卻沒抓到"; cat "$OUT/calib.txt"; exit 1; }; done
+grep -qE "^必修 第([1-4]|9|10|11)頁" "$OUT/calib.txt" && { echo "FAIL 放得下的頁被誤擋"; cat "$OUT/calib.txt"; exit 1; }
+grep -q "^警告 第9頁：繪圖區只有" "$OUT/calib.txt" && grep -q "^警告 第10頁：繪圖區有連續空白帶" "$OUT/calib.txt" || { echo "FAIL 故意留白的頁沒有提醒"; cat "$OUT/calib.txt"; exit 1; }
+grep -q "^警告 第11頁：繪圖區" "$OUT/calib.txt" && { echo "FAIL 內容充足的頁被說成留白"; exit 1; }
+grep -q "^放行 第 13 頁章節副標太長" "$OUT/calib.log" || { echo "FAIL 折成 3 行的章節副標沒有擋下"; exit 1; }
+grep -q "^放行 第 12 頁章節副標太長" "$OUT/calib.log" && { echo "FAIL 折成 2 行的章節副標被誤擋"; exit 1; }
+echo "OK 卡片超框、留白校準、章節副標"
+# 議題 #15：系統沒有中文字型時，不可以說視覺檢查通過；LibreOffice 連線受限時要說明原因
+cat >"$OUT/nofont.conf" <<'XML'
+<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><include>/etc/fonts/fonts.conf</include><selectfont><rejectfont><glob>*CJK*</glob><glob>*unifont*</glob>
+<pattern><patelt name="lang"><string>zh-tw</string></patelt></pattern><pattern><patelt name="lang"><string>zh-cn</string></patelt></pattern><pattern><patelt name="lang"><string>ja</string></patelt></pattern></rejectfont></selectfont></fontconfig>
+XML
+if [ -z "$(FONTCONFIG_FILE="$OUT/nofont.conf" fc-list ':charset=7684' family)" ]; then
+  FONTCONFIG_FILE="$OUT/nofont.conf" PPT4G_ALLOW_VIOLATIONS=0 node "$OUT/area.js" "$PWD" "$OUT/nofont.pptx" >"$OUT/nofont.log" 2>&1; grep -q "提醒：視覺檢查未能執行（系統沒有中文字型" "$OUT/nofont.log" || { echo "FAIL 沒有中文字型時沒有說明視覺檢查不可信"; cat "$OUT/nofont.log"; exit 1; }
+else echo "FAIL 測試環境的中文字型沒有全部遮住，請補進 nofont.conf"; exit 1; fi
+grep -q "提醒：" "$OUT/area.log" && { echo "FAIL 有中文字型時不該出現視覺檢查提醒"; exit 1; }
+python3 - "$OUT" <<'PY' || exit 1
+import os, stat, sys
+sys.path.insert(0, 'scripts'); import soffice_run as S
+d = os.path.join(sys.argv[1], 'nosock'); os.makedirs(d); src = os.path.join(d, 'a.pptx'); open(src, 'w').close()
+def exe(name, body): p = os.path.join(d, name); open(p, 'w').write(body); os.chmod(p, 0o755); return p
+bad = exe('soffice', '#!/bin/sh\necho "Warning: failed to launch javaldx" >&2\nexit 1\n')
+S.find_soffice = lambda: bad; S._unix_socket_ok = lambda: False; S.BUILTIN = '/不存在'
+try: S.to_pdf(src, d); print('FAIL 連線受限時應該失敗'); sys.exit(1)
+except S.SofficeError as e:
+    if '本機連線' not in str(e): print('FAIL 連線受限時沒有說明原因：', e); sys.exit(1)
+S.BUILTIN = exe('builtin.py', 'import sys, os\no = sys.argv[sys.argv.index("--outdir") + 1]\nopen(os.path.join(o, "a.pdf"), "w").close()\n')
+if not os.path.exists(S.to_pdf(src, d)): print('FAIL 連線受限時沒有改用備援'); sys.exit(1)
+print('OK 沒有中文字型、LibreOffice 連線受限')
+PY
 # 全部圖解範例必須通過 diagram_schema 驗證，並能實際呼叫對應的圖解函式
 node maintaining/tests/check_diagram_examples.js >"$OUT/examples.log" 2>&1 || { echo "FAIL 圖解範例驗證未通過"; tail -8 "$OUT/examples.log"; exit 1; }
 node maintaining/tests/check_illus_rules.js >"$OUT/illus.log" 2>&1 || { echo "FAIL 插圖規則測試未通過"; tail -8 "$OUT/illus.log"; exit 1; }

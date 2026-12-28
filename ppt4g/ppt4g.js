@@ -525,8 +525,8 @@ function section(title, desc = '', { section: sc } = {}) {
   while (pt > SEC_MIN && !sp) { pt -= 2; sp = splitTitle(title, pt, SEC_W, SEC_W2); }   // v10.12：斷點由程式決定，放不下才逐級縮字
   const parts = sp && sp.lines, nl = parts ? parts.length : 3, two = nl === 2;
   if (!parts) violate(`第 ${pageNo() + 1} 頁章節標題太長（約 ${em(title).toFixed(1)} em）：「${title}」。章節頁標題最多 2 行（${SEC_MIN}pt 兩行各約 ${Math.floor(SEC_W2 * 0.97 * 72 / SEC_MIN)} 個全形字寬，第 2 行還要扣掉序號縮排；含英文名稱以 0.6–0.72 估算），這個字串同時會出現在大綱頁，請改短。`);
-  if (desc && em(desc) * 48 > 2 * SEC_W * 0.97 * 72) violate(`第 ${pageNo() + 1} 頁章節副標太長（約 ${em(desc).toFixed(1)} em）：「${desc}」。48pt 兩行最多約 ${Math.floor(2 * SEC_W * 0.97 * 72 / 48)} 個全形字寬，請改短。`);
-  else if (desc && em(desc) * 48 > SEC_W * 0.97 * 72) console.error(`⚠ 第 ${pageNo() + 1} 頁章節副標約 ${em(desc).toFixed(1)} em，一行（約 ${Math.floor(SEC_W * 0.97 * 72 / 48)} 個全形字寬）放不下會折成兩行，請確認不會斷在詞中間。`);
+  if (desc && wrapLines(desc, 48, SEC_W) > 2) violate(`第 ${pageNo() + 1} 頁章節副標太長（約 ${em(desc).toFixed(1)} em）：「${desc}」。48pt 兩行最多約 ${Math.floor(2 * SEC_W * 0.97 * 72 / 48)} 個全形字寬，英文名稱整個不拆、放不下會整個換行，請改短。`);
+  else if (desc && wrapLines(desc, 48, SEC_W) > 1) console.error(`⚠ 第 ${pageNo() + 1} 頁章節副標約 ${em(desc).toFixed(1)} em，一行（約 ${Math.floor(SEC_W * 0.97 * 72 / 48)} 個全形字寬）放不下會折成兩行，請確認不會斷在詞中間。`);
   const s = P.addSlide(Object.assign({ masterName: useMaster('SECTION') }, sec({ section: sc })));
   // v10.13：兩行時整塊在頁面正中央、行內靠左；版位左緣（＝整塊左緣，右緣固定 16 吋）與第 2 行縮排由 scripts/fix_pptx.py 補（pptxgenjs 對版位文字忽略 x／w，也只有項目符號才寫縮排）。這裡算 x0 只為了副標對齊，與 fix_pptx 的 _em() 同一套字寬
   const runs = (parts || [title]).map((t, i, a) => ({ text: t, options: Object.assign({ breakLine: i < a.length - 1, align: two ? 'left' : 'center' }, pt < SEC_PT ? { fontSize: pt } : {}) }));   // 母片的 72pt 會蓋掉段落層級設定，縮字寫在 run 上
@@ -1272,11 +1272,10 @@ function runGate(file) {
   if (!ENV('ONLY') && !process.argv.some((x) => /^--only=/.test(x))) checkDiagramVariety();
   let msgs = VIOLATIONS.slice();
   if (!ENV('ONLY') && !process.argv.some((x) => /^--only=/.test(x))) {
-    try { cp.execFileSync('python3', [path.join(ROOT, 'scripts', 'gate.py'), file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
-    catch (e) {
-      if (e.status === 3) msgs = msgs.concat(String(e.stdout || '').split('\n').filter((l) => l.startsWith('必修 ')).map((l) => l.slice(3)));
-      else console.warn('⚠ 關卡腳本未能完整執行（需要 python3；視覺檢查另需 soffice／pdftoppm）：' + String(e.stderr || e.message).split('\n')[0]);
-    }
+    const e = cp.spawnSync('python3', [path.join(ROOT, 'scripts', 'gate.py'), file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+    if (e.status === 3) msgs = msgs.concat(String(e.stdout || '').split('\n').filter((l) => l.startsWith('必修 ')).map((l) => l.slice(3)));
+    else if (e.status !== 0) console.warn('⚠ 關卡腳本未能完整執行（需要 python3；視覺檢查另需 soffice／pdftoppm）：' + String(e.stderr || (e.error && e.error.message) || '').split('\n')[0]);
+    String(e.stderr || '').split('\n').filter((l) => l.startsWith('提醒：')).forEach((l) => console.warn('⚠ ' + l));   // 議題 #15：以前通過時不轉印，視覺檢查沒跑也看不出來
   }
   // 建置期已回報過「第 N 頁標題／重點句太長」的，不再重複列出檢查腳本的同頁同類訊息
   const told = new Set(VIOLATIONS.map((m) => (m.match(/^第 (\d+) 頁(標題|重點句)太長/) || []).slice(1, 3).join('|')).filter((k) => k));

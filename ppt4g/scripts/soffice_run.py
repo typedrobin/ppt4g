@@ -3,7 +3,7 @@
 命令列：python3 scripts/soffice_run.py deck.pptx [輸出資料夾]   成功印出 PDF 路徑；失敗印一行原因、結束碼 1（輸出資料夾預設為檔案所在資料夾）
 程式內：from soffice_run import to_pdf, SofficeError；pdf = to_pdf(src, outdir)，失敗丟 SofficeError（訊息可直接給使用者看）
 做法：每次轉檔用獨立的暫存設定資料夾（避免被其他正在跑的 soffice 佔住），失敗再試一次；缺 soffice、逾時、轉檔失敗各有一行清楚訊息，不丟堆疊。
-備援：沙盒擋掉 AF_UNIX socket 時，裸 soffice 可能卡住；此時若內建 pptx 技能的 soffice.py 存在就改用它（它會自己處理）。其餘情況不依賴那個路徑。"""
+備援：沙盒擋掉 AF_UNIX socket 時，裸 soffice 可能卡住；此時若內建 pptx 技能的 soffice.py 存在就改用它（它會自己處理）。其餘情況不依賴那個路徑。實測（擋掉連線後真的轉檔）：裸 soffice 立刻失敗，改用 soffice.py 約 2 秒轉好；兩者都不行時會說明是連線限制。"""
 import os, shutil, socket, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -58,7 +58,7 @@ def to_pdf(src, outdir, timeout=300, tries=2):
             if os.path.exists(pdf):
                 return pdf
             lines = ((r.stderr or '') + (r.stdout or '')).strip().splitlines()
-            reason = lines[-1][:150] if lines else ''
+            reason = '系統不允許 LibreOffice 需要的本機連線（socket），請換一個沒有這個限制的環境' if not use_builtin and not _unix_socket_ok() else lines[-1][:150] if lines else ''
         finally:
             if prof:
                 shutil.rmtree(prof, ignore_errors=True)

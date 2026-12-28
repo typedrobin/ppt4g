@@ -5,7 +5,7 @@
   3. 字被方塊切掉（--gate 時是必修）：文字超出自己的方塊、被疊在上層的方塊蓋住、壓到洋蔥圖的圓框線
   4. 內容區留白：繪圖區（y 3.95–9.6）被墨跡覆蓋的格子比例過低，或有過大的空白帶
 用法：python3 visual_check.py deck.pptx [--keep]   （需要 soffice、pdftotext、pdftoppm、PIL）
-回傳碼：0 全部通過；有警告仍回 0（只印出），與 check_deck 一致。"""
+回傳碼：0 全部通過；有警告仍回 0（只印出），與 check_deck 一致。--gate 時：3 有必修；1 無法執行，或系統沒有中文字型、結果不可信。"""
 import warnings; warnings.filterwarnings('ignore')
 import sys, os, re, subprocess, tempfile, shutil, glob
 from xml.etree import ElementTree as ET
@@ -70,6 +70,12 @@ def clipped(slide, words, tol=5.0):
             if any(ins) and not all(ins): out.append(('壓到圓框線', w)); break
     return out
 
+def no_cjk_font(prs):   # 議題 #15：簡報有中文、系統卻沒有任何含中文的字型時，畫面全是方框，折行與超框都量不準（實測：會漏掉一半以上的超框）
+    if not any(re.search('[\u4e00-\u9fff]', t.text or '') for s in prs.slides for t in s._element.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}t')): return False
+    try: r = run(['fc-list', ':charset=7684', 'family'])   # 7684＝「的」
+    except OSError: return False   # 沒有 fc-list 的系統查不到，不猜
+    return r.returncode == 0 and not r.stdout.strip()
+
 def main(deck, keep=False, gate=False):
     global PH, EX
     from pptx import Presentation
@@ -131,19 +137,23 @@ def main(deck, keep=False, gate=False):
                         dark = sum(1 for p in cell.getdata() if p < 235)
                         if dark / max(1, cell.size[0] * cell.size[1]) > 0.04: filled += 1; rowfill[r] += 1
                 ratio = filled / (cols * rows)
-                is_content = i > 2 and any(w[1] > 2.4 * IN and w[1] < 3.9 * IN for w in words)  # 有重點句
+                is_content = i > 2 and any(w[1] > 1.85 * IN and w[1] < 3.9 * IN for w in words)  # 有重點句（議題 #18：v10 起 16:9 的重點句上移到 2.0 吋，原本從 2.4 吋找，16:9 一直沒有檢查到）
                 if is_content and ratio < 0.33:
                     warns.append(f'第{i}頁：繪圖區只有 {ratio*100:.0f}% 有內容（偏空，建議放大圖或加內容）')
                 if is_content:
                     empty = [r for r in range(rows) if rowfill[r] == 0]
-                    if len(empty) >= 3 and ratio >= 0.33: warns.append(f'第{i}頁：繪圖區有連續空白帶（{len(empty)}/{rows} 列無內容）')
+                    band = max((len(x) for x in ''.join('0' if n == 0 else '1' for n in rowfill).split('1')), default=0)   # 最長的連續空白列數；上下平均分散的留白不算
+                    if (band >= 3 or EX and len(empty) >= 3) and ratio >= 0.33: warns.append(f'第{i}頁：繪圖區有連續空白帶（{len(empty)}/{rows} 列無內容）')
         print(f'視覺檢查：{len(pages)} 頁，警告 {len(warns)}')
         for w in warns: print('警告', w)
         if keep: print('暫存：', tmp)
+        nofont = '系統沒有中文字型，畫面上的中文是方框，折行、超框與重疊都量不準；請安裝 Noto Sans CJK TC 後重跑' if no_cjk_font(prs) else ''
+        if nofont: print('警告', nofont)
         if gate:   # 關卡：渲染後的文字重疊／被方塊切掉／侵入備忘稿區／超出頁面是必修
             blocked = [w for w in warns if re.search('文字互相重疊|文字被方塊切掉|備忘稿保留區|文字超出頁面邊界', w)]
             for w in blocked: print('必修', w)
             if blocked: print(f'關卡未通過：{len(blocked)} 項必修'); return 3
+            if nofont: sys.exit(nofont)   # 抓得到的照擋；沒抓到不能算通過，交給 gate.py 印成「視覺檢查未執行」
         return 0
     finally:
         if not keep: shutil.rmtree(tmp, ignore_errors=True)
