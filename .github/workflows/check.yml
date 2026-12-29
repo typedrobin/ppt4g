@@ -1,12 +1,20 @@
-name: release
+name: 檢查與發布
+
 on:
   pull_request:
   push:
     branches: [main]
+
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  notes:
+  test:
+    # 保護規則指定要通過這一項。改名稱要一起改保護規則，見 AGENTS.md。
     name: 發行公告寫齊了，也沒有行話
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -14,19 +22,24 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # 要和 main 比較，才知道這個 PR 改了什麼
-      - run: |
-          python3 -m unittest discover -s release
-          python3 release/notes.py check
+      # 完整測試（smoke.sh）不在這裡跑，合併前要另外跑，見 AGENTS.md。
       - name: 安裝檔打得出來，檔案數沒有超過上限
         run: PACKAGE_DIR="$RUNNER_TEMP" sh ppt4g/maintaining/package.sh test
-      - name: 改了技能就要附說明；發布 PR 要清掉小檔案
+      - name: 發行公告寫齊了，也沒有行話
+        run: |
+          python3 -m unittest discover -s release
+          python3 release/notes.py check
+      - name: 改了技能就要附說明，發布時要清掉小檔案
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
         run: python3 release/notes.py pr "origin/$BASE"
+
+  # 版本號是新的才會發布，其他時候只確認打包得起來，並更新改過的說明。
   release:
+    name: 發布新版
     if: github.event_name == 'push'
-    needs: notes
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -35,7 +48,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # 要看得到以前的版本，才列得出這一版的 PR
-      - name: 打包；版本是新的就發布，發布頁和 RELEASE_NOTES.md 一致
+      - name: 打包，版本號是新的就發布，發布頁的說明和 RELEASE_NOTES.md 一致
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
