@@ -212,6 +212,26 @@ if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
 JS
 echo "OK 卡片圖示自動移到標題左邊"
 node maintaining/tests/check_overflow.js >"$OUT/overflow.log" 2>&1 || { echo "FAIL 圖解文字溢出估算測試未通過"; tail -8 "$OUT/overflow.log"; exit 1; }
+# 議題 #43：分支圖三個以上分支時，標籤不可相疊、連線不可穿過標籤；四個分支要放得下說明加橫幅。分工圖六步四個字不拆字，放不下要提醒
+node - >"$OUT/i43.log" 2>&1 <<'JS' || { echo "FAIL 分支圖標籤或分工圖拆字測試未通過"; tail -8 "$OUT/i43.log"; exit 1; }
+const V = require('./ppt4g.js'), D = require('./diagrams.js'); let bad = 0; V.create({ title: '測試' });
+const ok = (m, c) => { console.log((c ? 'ok ' : 'FAIL ') + m); if (!c) bad++; };
+const rec = () => { const got = []; return { got, addText(t, o) { got.push(Object.assign({ t }, o)); }, addShape(k, o) { got.push(o); }, addImage() {} }; };
+const run = (fn) => { const w = console.warn, e = console.error, msgs = []; console.warn = console.error = (m) => msgs.push(String(m)); const n = V.violations().length; try { fn(); } finally { console.warn = w; console.error = e; } return { msgs, viol: V.violations().length - n }; };
+for (const n of [3, 4]) {
+  const s = rec(), r = run(() => D.decision(s, { h: 4.74, question: '這是哪一種修改？', branches: ['小修', '畫面', '規則', '發布'].slice(0, n).map((tag) => ({ tag, label: '先看對照圖', sub: '同意後才合併' })) }));
+  const P = s.got.filter((o) => o.objectName === 'dg-pill'), C = s.got.filter((o) => o.objectName === 'dg-conn');
+  ok(`${n} 個分支：說明文字放得下`, r.viol === 0);
+  ok(`${n} 個分支：標籤不相疊`, P.length === n && P.every((p, i) => !i || p.y - (P[i - 1].y + P[i - 1].h) > 0.1));
+  ok(`${n} 個分支：連線停在標籤左邊`, C.length === n && C.every((c) => P.every((p) => c.x + c.w <= p.x + 0.01)));
+}
+const lanes = [{ label: '人' }, { label: 'AI' }, { label: '測試' }], sw = (labels) => { const s = rec(); return Object.assign(run(() => D.swimlane(s, { lanes, steps: labels.map((label, i) => ({ lane: i % 3, label })) })), { fs: s.got.filter((o) => labels.includes(o.t)).map((o) => o.fontSize) }); };
+const a = sw(['寫下議題', '列出清單', '同意清單', '動手修改', '全部檢查', '合併']), b = sw(['提出申請', '主管簽核', '系統入帳', '通知']), c = sw(['寫下新議題', '列出清單', '同意清單', '動手修改', '全部檢查', '合併']);
+ok('六步四個字：不提醒，字級一致用 28pt', a.msgs.length === 0 && a.fs.length === 6 && a.fs.every((x) => x === 28));
+ok('四步：維持 32pt', b.msgs.length === 0 && b.fs.every((x) => x === 32));
+ok('六步五個字：提醒並點名', c.msgs.some((m) => /只剩一個字/.test(m) && /寫下新議題/.test(m)));
+process.exit(bad ? 1 : 0);
+JS
 node maintaining/tests/check_trap_cases.js >"$OUT/trap.log" 2>&1 || { echo "FAIL 已知陷阱斷言未通過（五個為什麼、氣泡相疊、圖示庫）"; grep -E "^FAIL" "$OUT/trap.log" | head -5; tail -3 "$OUT/trap.log"; exit 1; }
 node maintaining/tests/check_net_options.js >"$OUT/netopt.log" 2>&1 || { echo "FAIL net 新選項（centerH、edgeL、edgeR）測試未通過"; tail -8 "$OUT/netopt.log"; exit 1; }
 # 背景圖依主題轉色（check_bg_recolor.py）、封面大綱（check_cover_outline.py）：v10.26 起移到上方的平行段落
