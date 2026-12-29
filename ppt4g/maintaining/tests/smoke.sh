@@ -38,7 +38,7 @@ par_tests() {
   # v8.1：審稿用複本看不到備忘稿（植入標記，含原檔對照組）；脫稿可讀驗收與交付關卡沒做完就放不出去
   bgrun python3 maintaining/tests/check_readability_gate.py "$PO/example_spec.pptx" >"$OUT/rd.log" 2>&1 || { echo "FAIL 審稿用複本／脫稿可讀驗收／交付關卡測試未通過"; grep -E "FAIL|未通過" "$OUT/rd.log" | head -8; tail -3 "$OUT/rd.log"; exit 1; }
   # 議題 #15：主題預覽真的跑一次（4:3＋目前的背景圖），每種配色都要有一格、彼此不同
-  bgrun env -u PPT4G_OUT PPT4G_ALLOW_VIOLATIONS=0 python3 scripts/theme_preview.py --aspect=4:3 --out="$OUT/theme.jpg" >"$OUT/theme.log" 2>&1 || { echo "FAIL 主題預覽產生失敗"; tail -5 "$OUT/theme.log"; exit 1; }
+  bgrun env PPT4G_OUT="$OUT" PPT4G_ALLOW_VIOLATIONS=0 python3 scripts/theme_preview.py --aspect=4:3 --out="$OUT/theme.jpg" >"$OUT/theme.log" 2>&1 || { echo "FAIL 主題預覽產生失敗"; tail -5 "$OUT/theme.log"; exit 1; }
   bgrun python3 -c "
 import json, sys
 from PIL import Image
@@ -212,6 +212,18 @@ if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
 JS
 echo "OK 卡片圖示自動移到標題左邊"
 node maintaining/tests/check_overflow.js >"$OUT/overflow.log" 2>&1 || { echo "FAIL 圖解文字溢出估算測試未通過"; tail -8 "$OUT/overflow.log"; exit 1; }
+# 議題 #45：數字卡標籤只差一點放不進一行時縮到 32pt 以上排成一行；真的要兩行的、短的都不變
+node - >"$OUT/i45.log" 2>&1 <<'JS' || { echo "FAIL 數字卡標籤行數測試未通過"; tail -5 "$OUT/i45.log"; exit 1; }
+const V = require('./ppt4g.js'); V.create({ title: '測試' }); let bad = 0;
+const at = (label, o) => { const g = []; V.stat({ addShape() {}, addText(t, p) { g.push(p); }, addImage() {} }, 1, 1, 5.35, 2.25, '3 個', label, o); const f = (k) => g.find((p) => String(p.objectName).endsWith(k)); return { num: f('stat-num').fontSize, fs: f('stat-label').fontSize, rows: Math.round((f('stat-label').h - 0.05) * 72 / 1.3 / f('stat-label').fontSize) }; };
+const ok = (m, r, c) => { console.log((c ? 'ok ' : 'FAIL ') + m, JSON.stringify(r)); if (!c) bad++; };
+const short = at('修改完成並合併'), edge = at('以前漏抓的錯，已修好'), two = at('補測試抓到的漏洞，已修好'), own = at('以前漏抓的錯，已修好', { ls: 34 });
+ok('短標籤：34pt 一行', short, short.fs === 34 && short.rows === 1);
+ok('剛好一行：縮字排成一行，數字和短標籤差不多大', edge, edge.rows === 1 && edge.fs >= 32 && edge.num >= short.num);
+ok('放不下一行：維持 34pt 兩行', two, two.fs === 34 && two.rows === 2);
+ok('自己指定字級時不改', own, own.fs === 34);
+process.exit(bad ? 1 : 0);
+JS
 # 議題 #43：分支圖三個以上分支時，標籤不可相疊、連線不可穿過標籤；四個分支要放得下說明加橫幅。分工圖六步四個字不拆字，放不下要提醒
 node - >"$OUT/i43.log" 2>&1 <<'JS' || { echo "FAIL 分支圖標籤或分工圖拆字測試未通過"; tail -8 "$OUT/i43.log"; exit 1; }
 const V = require('./ppt4g.js'), D = require('./diagrams.js'); let bad = 0; V.create({ title: '測試' });

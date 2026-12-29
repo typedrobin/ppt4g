@@ -665,7 +665,8 @@ function statBody(s, x, y, w, h, num, label, o = {}) {
   const ink = solid ? (a.ink || C.background1) : C.text1, numColor = solid ? (a.ink || C.background1) : (a ? (a.num || a.main) : C.accent2);
   if (!note) {
     // v10.32：數字與標籤當一組垂直置中；卡片夠高時數字自動放大（沒指定 ns 時 48–88pt，以寬度放得下為限）
-    const ls = o.ls || 34, labH = wrapLines(String(label), ls, (w - 0.5) * 0.97) * ls * 1.3 / 72 + 0.05;
+    // 議題 #45：標籤只差一點放不進一行時，縮到 33 或 32pt 排成一行；否則估成兩行、畫面卻是一行，數字會變小、整組偏上。wrapLines 已含 3% 安全值，不再多打折。
+    const rowsOf = (pt) => wrapLines(String(label), pt, w - 0.5), ls = o.ls || [34, 33, 32].find((pt) => rowsOf(pt) === 1) || 34, labH = rowsOf(ls) * ls * 1.3 / 72 + 0.05;
     const ns = o.ns || Math.max(48, Math.min(88, Math.floor((h - labH - 0.4) * 72 / 1.45), Math.floor((w - 0.5) * 0.95 * 72 / Math.max(em(num), 0.1))));
     const nh = Math.min(ns * 1.45 / 72, Math.max(0.5, h - labH - 0.2)), ty0 = y + Math.max(0.1, (h - nh - labH) / 2);
     T(s, num, { objectName: 'stat-num', x: x + 0.2, y: ty0, w: w - 0.4, h: nh, fontSize: ns, bold: true, color: numColor, align: 'center', valign: 'middle' });
