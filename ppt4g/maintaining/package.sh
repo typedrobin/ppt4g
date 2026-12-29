@@ -3,7 +3,7 @@
 # 用法：sh maintaining/package.sh <版本號，如 11> [原版資料夾]
 #       原版資料夾省略時，自動找 /root/.claude/skills/synced/*/ppt4g（找不到就略過差異清單）
 # 輸出：<技能資料夾的上一層>/<資料夾名>_v<版本號>.zip；環境變數 PACKAGE_DIR 可改輸出資料夾、PACKAGE_LIMIT 可改檔案數上限（預設 99），兩者供測試用
-# 發布時由 .github/workflows/release.yml 呼叫，內容只在這裡決定
+# 發布時由 .github/workflows/check.yml 呼叫，內容只在這裡決定
 cd "$(dirname "$0")/.." || exit 2
 VER="$1"; [ -n "$VER" ] || { echo "用法：sh maintaining/package.sh <版本號>"; exit 2; }
 LIMIT="${PACKAGE_LIMIT:-99}"
