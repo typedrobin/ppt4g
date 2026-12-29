@@ -28,7 +28,7 @@ try:
     shots = []
     for t in themes:
         pp = os.path.join(tmp, f'{t}.pptx')
-        r = subprocess.run(['node', os.path.join(MAKE_ROOT, 'make.js'), os.path.join(tmp, 'example_spec.json'), f'--theme={t}', f'--aspect={aspect}', f'--out={pp}'], capture_output=True, text=True, env=dict(os.environ, PPT4G_ALLOW_VIOLATIONS='1'))
+        r = subprocess.run(['node', os.path.join(MAKE_ROOT, 'make.js'), os.path.join(tmp, 'example_spec.json'), f'--theme={t}', f'--aspect={aspect}', f'--out={pp}'], capture_output=True, text=True, env=dict({k: v for k, v in os.environ.items() if k != 'PPT4G_OUT'}, PPT4G_ALLOW_VIOLATIONS='1'))   # PPT4G_OUT 會蓋過 --out，簡報會存到別處
         if not os.path.exists(pp): sys.exit(f'建置 {t} 失敗：\n' + (r.stdout + r.stderr)[-600:])
         try: to_pdf(pp, tmp, timeout=240)
         except SofficeError as e: sys.exit(f'轉 {t} 失敗：{e}')
