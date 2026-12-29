@@ -686,8 +686,10 @@ function statBody(s, x, y, w, h, num, label, o = {}) {
   let L = fit(o.nts || 26);
   if (L.ns < 40 && !o.nts) L = fit(24);
   if (L.ns < 40) violate(`第 ${pageNo()} 頁數字卡「${num}」放不下 note「${note}」：卡片高 ${h.toFixed(2)} 吋，note 要 ${linesOf(note, L.nts, tw)} 行，數字只剩 ${Math.max(0, L.numH).toFixed(2)} 吋（縮到 40pt 仍放不下）。請把 note 縮到一行（約 ${Math.floor(tw * 72 / L.nts)} 個字寬），或拿掉這頁的橫幅讓數字卡變高。`);
-  const ny = y + PT, ly = ny + Math.max(L.numH, 0.4) + GAP, ty = ly + L.labH + GAP;
-  T(s, num, { objectName: 'stat-num', x: x + 0.2, y: ny, w: w - 0.4, h: Math.max(L.numH, 0.4), fontSize: Math.max(L.ns, 24), bold: true, color: numColor, align: 'center', valign: 'middle' });
+  // 議題 #49：數字只佔自己需要的高度，三行當一組垂直置中（以前多的高度全給數字，note 被擠到卡片下緣）
+  const nH = Math.min(Math.max(L.numH, 0.4), Math.max(L.ns, 24) * 1.2 / 72), slack = Math.max(0, h - PT - PB - nH - L.labH - L.noteH - 2 * GAP);
+  const ny = y + PT + slack / 2, ly = ny + nH + GAP, ty = ly + L.labH + GAP;
+  T(s, num, { objectName: 'stat-num', x: x + 0.2, y: ny, w: w - 0.4, h: nH, fontSize: Math.max(L.ns, 24), bold: true, color: numColor, align: 'center', valign: 'middle' });
   T(s, label, { objectName: 'stat-label', x: x + 0.25, y: ly, w: w - 0.5, h: L.labH, fontSize: L.ls, color: ink, align: 'center', valign: 'top' });
   T(s, note, { objectName: 'stat-note', x: x + 0.28, y: ty, w: w - 0.56, h: L.noteH, fontSize: L.nts, color: ink, align: 'center', valign: 'top' });
 }
