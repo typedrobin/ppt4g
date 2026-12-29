@@ -246,6 +246,7 @@ process.exit(bad ? 1 : 0);
 JS
 node maintaining/tests/check_trap_cases.js >"$OUT/trap.log" 2>&1 || { echo "FAIL 已知陷阱斷言未通過（五個為什麼、氣泡相疊、圖示庫）"; grep -E "^FAIL" "$OUT/trap.log" | head -5; tail -3 "$OUT/trap.log"; exit 1; }
 node maintaining/tests/check_net_options.js >"$OUT/netopt.log" 2>&1 || { echo "FAIL net 新選項（centerH、edgeL、edgeR）測試未通過"; tail -8 "$OUT/netopt.log"; exit 1; }
+node maintaining/tests/check_tile_layout.js >"$OUT/tile.log" 2>&1 || { echo "FAIL 大數字卡、數字卡小字、比較表左欄的版面測試未通過（議題 #49）"; tail -8 "$OUT/tile.log"; exit 1; }
 # 背景圖依主題轉色（check_bg_recolor.py）、封面大綱（check_cover_outline.py）：v10.26 起移到上方的平行段落
 # 規格檔路線（make.js）必須在「不降級」的情況下通過全部關卡
 # v10.10.0：建範例規格檔不可改到 assets/example 的插圖（SVG 轉出的 PNG 放暫存資料夾）

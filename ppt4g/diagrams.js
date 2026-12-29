@@ -570,13 +570,15 @@ function kpi(s, o) {
   if (o.variant === 'list') return kpiList(s, o, A0);
   if (o.tiles.length > 4) return kpiGrid(s, o, A0);
   const A = A0, n = o.tiles.length, gap = 0.4, w = (A.w - (n - 1) * gap) / n;
+  // 議題 #49：圖示、數字、標籤、增減當一組垂直置中（以前位置寫死，卡片高時下方空一大塊）。任一格有圖示或增減時，每一格都留同樣的位置，數字才會對齊。
+  const icH = o.tiles.some((t) => t.icon) ? 0.85 : 0, dlH = o.tiles.some((t) => t.delta) ? 0.8 : 0, y0 = A.y + Math.max(0.15, (A.h - icH - 2.25 - dlH) / 2);
   o.tiles.forEach((t, i) => {
     const x = A.x + i * (w + gap), a = acc(t.accent || (i === 0 ? 'primary' : 'core')), solid = i === 0 && o.solidFirst !== false;
     rr(s, x, A.y, w, A.h, solid ? a.main : V.R('FFFFFF'), solid ? a.main : mix(a.main, V.R('FFFFFF'), 0.62), { r: 0.28, name: 'dg-tile', extra: { shadow: mkSH() } });
-    if (t.icon) V.iconBadge(s, x + (w - 0.8) / 2, A.y + 0.3, t.icon, { d: 0.8, color: solid ? V.R('9C3D99') : a.main });
-    lab(s, t.num, x + 0.15, A.y + 1.15, w - 0.3, 1.5, { fontSize: 72, bold: true, color: solid ? V.R('FFFFFF') : (a.main === V.R('9C3D99') ? V.R('9C3D99') : a.main), align: 'center' });
-    lab(s, t.label, x + 0.25, A.y + 2.65, w - 0.5, 0.75, { fontSize: 32, color: solid ? V.R('FFFFFF') : V.R('2B2233'), align: 'center' });
-    if (t.delta) pill(s, t.delta, x + w / 2, A.y + A.h - 0.5, Math.min(w - 0.6, 3.2), 'result', 28);
+    if (t.icon) V.iconBadge(s, x + (w - 0.8) / 2, y0, t.icon, { d: 0.8, color: solid ? V.R('9C3D99') : a.main });
+    lab(s, t.num, x + 0.15, y0 + icH, w - 0.3, 1.5, { fontSize: 72, bold: true, color: solid ? V.R('FFFFFF') : (a.main === V.R('9C3D99') ? V.R('9C3D99') : a.main), align: 'center' });
+    lab(s, t.label, x + 0.25, y0 + icH + 1.5, w - 0.5, 0.75, { fontSize: 32, color: solid ? V.R('FFFFFF') : V.R('2B2233'), align: 'center' });
+    if (t.delta) pill(s, t.delta, x + w / 2, Math.min(y0 + icH + 2.7, A.y + A.h - 0.5), Math.min(w - 0.6, 3.2), 'result', 28);
   });
 }
 
@@ -1151,7 +1153,12 @@ function raci(s, o) {
 // highlight:true 的那一欄是本頁主角，整欄用 highlight 色；其餘欄位維持中性，視線才會先落在主角上。
 function matrix(s, o) {
   const A = area(o, s), cols = o.columns || [], rows = o.rows || [];
-  const lw = o.labelW || Math.min(4.2, A.w * 0.22), cw = (A.w - lw) / cols.length;
+  // 議題 #49：左欄依最長的列名加寬成一行（最多佔 36%，且各欄原本一行放得下的字仍要放得下）；手動給 labelW 就照用。
+  const need = Math.max(0, ...rows.map((r) => V.em(String(r.label)) * 28 / 72)) * 1.03 + 0.37, lw0 = Math.min(4.2, A.w * 0.22);
+  const colNeed = Math.max(0, ...cols.map((c) => Math.max(V.em(String(c.label)) * 30, V.em(String(c.sub || '')) * 24) / 72 * 1.03 + 0.38), ...rows.flatMap((r) => (r.cells || []).map((c) => V.em(String(c)) * 28 / 72 * 1.03 + 0.42)));
+  const lw = o.labelW || Math.max(lw0, Math.min(need, A.w * 0.36, A.w - cols.length * colNeed)), cw = (A.w - lw) / cols.length;
+  const long = rows.filter((r) => V.em(String(r.label)) * 28 / 72 * 1.03 + 0.37 > lw + 1e-6).map((r) => `「${r.label}」`);
+  if (long.length) console.warn(`[diagrams] ⚠ D.matrix 左欄放不下一行：${long.join('、')} 會折行；請縮短到約 ${Math.floor((lw - 0.37) * 72 / 28 / 1.03)} 個字，或把說明移到重點句`);
   const hh = Math.min(1.25, A.h * 0.2), rh = (A.h - hh) / rows.length;
   const hi = acc('highlight'), nt = acc('neutral');
   if (rows.some((r) => (r.cells || []).length !== cols.length)) console.warn(`[diagrams] ⚠ D.matrix 每一列的 cells 數量要等於 columns 數量（${cols.length}）`);

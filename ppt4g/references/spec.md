@@ -113,7 +113,7 @@ HTML 預覽（零依賴單檔，逐頁翻看、縮圖列、講者備忘稿；Lib
 |---|---|---|
 | `cards` | `items:[{head, body, icon, accent, solid}]`、`cols` | `V.cards`；有 `strip` 時高度自動用 4.2 吋。**`body` 可以給 `[{label, text}, …]`（最多 2 組）**：標籤小一級、粗體、分類色，說明接在下一行；用來把「功能／機制」「做什麼／怎麼做」寫在同一張卡，少開一頁 |
 | `flow` | `steps:[{head, body, icon}]`、`final:"result"`、`accent` | `V.flow`，3–4 步最佳，最多 5 步 |
-| `compare` | `left:{head,body,icon}`、`right:{…}`、`mid:"arrow"｜"vs"` | `V.compare` |
+| `compare` | `left:{head,body,icon}`、`right:{…}`、`mid:"arrow"｜"vs"` | `V.compare`。**並列的兩件事（例如新增／刪除）用兩張 `cards`**：`arrow` 表示轉變、`vs` 表示比較，右邊還會是主角色 |
 | `timeline` | `items:[{label, body}]`、`accent` | `V.timeline`（3–5 個節點） |
 | `stat` | `num`、`label`、`slot:1｜2`（右側上／下位置）、`accent`、`solid`、`note` | `V.stat`（預設 x=13.4、寬 5.35）。**`note` 寫這個數字「所以呢」**（1–2 行、26pt）：只放結論，不要把數字再講一次；沒有 `note` 的數字磚常常只是把圖裡的數字放大一遍，等於沒有資訊 |
 | `chart` | `kind:"bar"｜"line"｜"radar"｜"area"｜"stacked"｜"combo"`（面積圖 `stacked:true` 堆疊、`percent:true` 100%；堆疊長條 `percent:true` 為 100%；`combo` 為長條加折線：`data` 每組加 `type:"line"` 即折線、不寫為長條，長條與折線各至少 1 組、各最多 2 組，各組 `labels` 要相同；折線單位與長條不同時加 `secondary:true` 用右側次軸，`lineFormatCode:"0\"%\""` 指定折線標籤格式）、`data:[{name, labels, values}]`、`chartColors`… | `V.chart`；標籤放不下會自動改橫條（`combo` 不能改，會擋下）；堆疊與面積圖最多 4 組；字型大小自動不低於 24pt |
