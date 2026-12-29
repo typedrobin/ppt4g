@@ -79,7 +79,7 @@ function node(s, x, y, w, h, label, o = {}) {
   const a = acc(o.accent), solid = !!o.solid, c = solid ? ink(a) : V.R('2B2233');
   s.addShape(S().roundRect, { x, y, w, h, fill: { color: solid ? a.main : V.R('FFFFFF') }, line: { color: solid ? a.main : mix(a.main, V.R('FFFFFF'), 0.62), width: 1.25 }, rectRadius: 0.2, shadow: o.flat ? undefined : mkSH(), objectName: 'dg-node' });
   let tx = x + 0.12, tw = w - 0.24;
-  if (!solid) { s.addShape(S().roundRect, { x: x + 0.16, y: y + 0.2, w: 0.09, h: h - 0.4, fill: { color: a.main }, line: { color: a.main, width: 0 }, rectRadius: 0.045, objectName: 'dg-bar' }); tx = x + 0.4; tw = w - 0.55; }
+  if (!solid) { s.addShape(S().roundRect, { x: x + 0.16, y: y + 0.2, w: 0.09, h: h - 0.4, fill: { color: a.main }, line: { color: a.main, width: 0 }, rectRadius: 0.045, objectName: 'dg-bar' }); tx = x + (o.tight ? 0.3 : 0.4); tw = w - (o.tight ? 0.38 : 0.55); }
   if (o.icon) { const d = h >= 1.2 ? 0.72 : 0.6; V.iconBadge(s, x + (solid ? 0.2 : 0.42), y + (h - d) / 2, o.icon, { d, color: solid ? a.dk : a.main }); tx = x + (solid ? 1.05 : 1.3); tw = w - (solid ? 1.15 : 1.4); }
   const fs = o.fs || 36;
   const body = o.sub ? [{ text: label, options: { bold: true, fontSize: fs, breakLine: true } }, { text: o.sub, options: { fontSize: o.sfs || Math.max(28, fs - 6), color: solid ? c : V.GRAY } }] : label;
@@ -453,6 +453,11 @@ const rr = (s, x, y, w, h, fill, line, o = {}) => s.addShape(S().roundRect, Obje
 const pill = (s, text, cx, cy, w, accent = 'contrast', fs = 32) => { const a = acc(accent); rr(s, cx - w / 2, cy - 0.28, w, 0.56, a.main, a.main, { r: 0.28, name: 'dg-pill' }); lab(s, text, cx - w / 2, cy - 0.28, w, 0.56, { fontSize: fs, bold: true, color: ink(a), align: 'center' }); };
 
 // 21. 泳道圖：o: { lanes:[{label,icon,accent}], steps:[{lane:索引,label}] }（依序由左到右，連續步驟以曲線連接）
+// 折行後最後一行是不是只剩一個中文字（純英數的長字由溢出檢查處理）
+function stepOrphan(text, widthEm) {
+  const t = String(text), n = wrapLines(t, widthEm);
+  return n > 1 && /[\u4e00-\u9fff]$/.test(t) && wrapLines(t.slice(0, -1), widthEm) < n;
+}
 function swimlane(s, o) {
   const A = area(o, s), n = o.lanes.length, m = o.steps.length, lw = 2.7, lh = (A.h - (n - 1) * 0.14) / n, cw = (A.w - lw) / m, nh = Math.min(1.3, lh - 0.3), pos = [];
   o.lanes.forEach((l, i) => {
@@ -461,10 +466,13 @@ function swimlane(s, o) {
     rr(s, A.x, y, lw - 0.1, lh, a.main, a.main, { name: 'dg-lanehead' });
     lab(s, l.label, A.x + 0.15, y, lw - 0.4, lh, { fontSize: 32, bold: true, color: ink(a), align: 'center' });
   });
+  // 議題 #43：步驟多時一格常差一個字，「寫下議題」會拆成「寫下議／題」。最後一行只剩一個字時，全部步驟一起改用較小的內距與 28pt；還是拆字就提醒。
+  const orphan = (fs, pad) => o.steps.filter((st) => stepOrphan(st.label, (cw - 0.3 - (st.solid ? 0.24 : pad)) * 72 / fs)), tight = orphan(32, 0.55).length > 0, bad = tight ? orphan(28, 0.38) : [];
+  if (bad.length) console.warn(`[diagrams] ⚠ D.swimlane 步驟文字會拆成最後一行只剩一個字：${bad.map((st) => `「${st.label}」`).join('、')}；${m} 個步驟時一格約放 ${Math.floor((cw - 0.68) * 72 / 28)} 個字，請縮短或減少步驟`);
   o.steps.forEach((st, j) => {
     const lane = o.lanes[st.lane], a = acc(lane.accent || (st.lane % 2 ? 'contrast' : 'core')), x = A.x + lw + j * cw + 0.15, y = A.y + st.lane * (lh + 0.14) + (lh - nh) / 2;
     pos.push({ x, y, w: cw - 0.3, h: nh });
-    node(s, x, y, cw - 0.3, nh, st.label, { accent: lane.accent || (st.lane % 2 ? 'contrast' : 'core'), solid: st.solid, fs: 32, center: true });
+    node(s, x, y, cw - 0.3, nh, st.label, { accent: lane.accent || (st.lane % 2 ? 'contrast' : 'core'), solid: st.solid, fs: tight ? 28 : 32, tight, center: true });
   });
   pos.slice(0, -1).forEach((p, j) => { const q = pos[j + 1]; conn(s, p.x + p.w + 0.02, p.y + p.h / 2, q.x - 0.04, q.y + q.h / 2, { color: V.R('D05CA8'), curve: Math.abs(q.y - p.y) > 0.05, width: 3.5 }); });
 }
@@ -543,15 +551,16 @@ function flywheel(s, o) {
 }
 
 // 25. 決策分支：o: { question:'問題', icon, branches:[{tag:'是／否', label, sub, accent, icon}] }
+// 議題 #43：三個以上分支時，標籤排成一直欄、緊貼各自的方塊，連線只畫到標籤左邊；放在連線中間會彼此相疊、也被線壓過。兩個分支維持放在連線中間；四個時縮小間距與字級，說明文字和橫幅才能同時放得下。
 function decision(s, o) {
-  const A = area(o, s), n = o.branches.length, dw = 5.4, dh = Math.min(A.h - 0.2, 3.8), cy = A.y + A.h / 2, bx = A.x + dw + 3.3, bw = A.w - dw - 3.3, bh = Math.min(1.7, (A.h - (n - 1) * 0.3) / n);
+  const A = area(o, s), n = o.branches.length, many = n >= 3, gap = n >= 4 ? 0.2 : 0.3, dw = 5.4, dh = Math.min(A.h - 0.2, 3.8), cy = A.y + A.h / 2, bx = A.x + dw + 3.3, bw = A.w - dw - 3.3, bh = Math.min(1.7, (A.h - (n - 1) * gap) / n);
   s.addShape(S().diamond, { x: A.x, y: cy - dh / 2, w: dw, h: dh, fill: { color: acc('primary').main }, line: { color: mix(V.R('452772'), V.R('FFFFFF'), 0.5), width: 1.5 }, shadow: mkSH(), objectName: 'dg-diamond' });
   lab(s, o.question, A.x + 1.2, cy - dh / 2 + 0.6, dw - 2.4, dh - 1.2, { fontSize: 34, bold: true, color: V.R('FFFFFF'), align: 'center' });
   o.branches.forEach((b, i) => {
-    const y = A.y + (A.h - n * bh - (n - 1) * 0.3) / 2 + i * (bh + 0.3), a = acc(b.accent || (i === 0 ? 'result' : 'risk'));
-    conn(s, A.x + dw + 0.02, cy, bx - 0.05, y + bh / 2, { color: a.main, curve: Math.abs(y + bh / 2 - cy) > 0.05, width: 4 });
-    pill(s, b.tag, A.x + dw + 1.2, (cy + y + bh / 2) / 2 + (y + bh / 2 < cy ? -0.05 : 0.05), 1.5, b.accent || (i === 0 ? 'result' : 'risk'));
-    node(s, bx, y, bw, bh, b.label, { accent: b.accent || (i === 0 ? 'result' : 'risk'), solid: i === 0, icon: b.icon, sub: b.sub, fs: 34 });
+    const y = A.y + (A.h - n * bh - (n - 1) * gap) / 2 + i * (bh + gap), by = y + bh / 2, ac = b.accent || (i === 0 ? 'result' : 'risk'), a = acc(ac), px = bx - 0.9;
+    conn(s, A.x + dw + 0.02, cy, many ? px - 0.8 : bx - 0.05, by, { color: a.main, curve: Math.abs(by - cy) > 0.05, width: 4 });
+    pill(s, b.tag, many ? px : A.x + dw + 1.2, many ? by : (cy + by) / 2 + (by < cy ? -0.05 : 0.05), 1.5, ac);
+    node(s, bx, y, bw, bh, b.label, { accent: ac, solid: i === 0, icon: b.icon, sub: b.sub, fs: n >= 4 && b.sub ? 32 : 34 });
   });
 }
 
