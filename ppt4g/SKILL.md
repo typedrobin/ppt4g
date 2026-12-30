@@ -5,7 +5,7 @@ description: "ppt4g（Intelligent Presentation Forge）— From Ideas to Impact�
 
 # ppt4g — Intelligent Presentation Forge
 
-**版本：v13**
+**版本：v14**
 
 *From Ideas to Impact*
 
