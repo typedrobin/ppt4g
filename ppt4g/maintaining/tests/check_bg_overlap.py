@@ -172,6 +172,47 @@ def stale():
     return bad
 
 
+def closing_cards():
+    """結尾頁的問與答卡片蓋住圖上的 QR 碼或文字：提醒、可選不印問與答或完全不印字、記得住、建置照做。"""
+    from pptx import Presentation
+    import random
+    bad = []; rnd = random.Random(1)
+    def qr(x, y, aspect='16:9', m=9, n=21):   # m＝每個方塊幾像素；6–18 約是 1.3–3.9 吋見方
+        im = base(aspect); d = ImageDraw.Draw(im)
+        for i in range(n):
+            for j in range(n):
+                if rnd.random() < .5: d.rectangle([x * 96 + i * m, y * 96 + j * m, x * 96 + i * m + m - 1, y * 96 + j * m + m - 1], fill=(20, 20, 20))
+        return im
+    def cov(im, a='16:9'):
+        p = os.path.join(TMP, 'cov.png'); im.save(p); return bool(C.covered(C.Page(p, a)))
+    miss = [(a, m, y) for a, ys in (('16:9', (3, 5, 7)), ('4:3', (5, 9))) for m in (6, 9, 12, 18) for y in ys if not cov(qr(3, y, a, m), a)]
+    if miss: bad.append(f'QR 碼被蓋住沒抓到：{miss}')
+    for n, im in (('QR 碼在卡片外', qr(.5, 9)), ('大色塊', draw('block', 10, 3, 10, 5)), ('斜線', draw('lines', 16, 3, 1, 5))):
+        if cov(im): bad.append(n + '也提醒')
+    for d, a in (('bg16b9', '16:9'), ('bg4b3', '4:3')):
+        for r in C.ROLES:
+            if C.covered(C.Page(os.path.join(SK, 'assets', d, r + '.jpg'), a)): bad.append(f'內附 {d}/{r} 也提醒')
+    js = "const V=require(process.argv[2]+'/ppt4g.js');(async()=>{V.create({title:'t'});V.closing({sub:'結尾副標'});V.closing({sub:'問答副標',qa:[{q:'問',a:'答'}]});await V.save(process.argv[3]);})().catch(e=>{console.error(e);process.exit(1)});"
+    jf = os.path.join(TMP, 'c.js'); open(jf, 'w', encoding='utf-8').write(js); pf = os.path.join(TMP, 'c.pptx')
+    def built():
+        r = subprocess.run(['node', jf, SK, pf], capture_output=True, text=True, cwd=CWD, env={**os.environ, 'PPT4G_ALLOW_VIOLATIONS': '1'}); return r.stdout + r.stderr, [' '.join(s.text_frame.text for s in p.shapes if s.has_text_frame) for p in Presentation(pf).slides]
+    reset(); base().save(os.path.join(D16, 'content.png')); qr(3, 5).save(os.path.join(D16, 'closing.png')); rc, out = run()
+    if rc != 4 or '卡片會蓋住' not in out or '建議不印問與答' not in out or '完全不印字' not in out: bad.append('提醒內容不對：' + out[:300])
+    if '卡片會蓋住' not in built()[0]: bad.append('建置時沒有補提醒')
+    if run('--apply=all')[0] or record()['closing'].get('closing') != 'noqa': bad.append('套用建議沒有記下不印問與答')
+    rc, out = run()
+    if rc or '不印問與答' not in out: bad.append('之後開場沒有把選擇告訴 AI')
+    out, t = built()
+    if '謝謝聆聽' not in t[0] or '問' not in t[1] or '選過結尾頁不印' not in out: bad.append(f'不印問與答：{t}')
+    if run('--closing=blank')[0] or built()[1][0].strip(): bad.append('完全不印字仍印了字')
+    if '問' not in built()[1][1]: bad.append('規格檔明寫問與答時應照印')
+    if run('--closing=xx')[0] != 1: bad.append('不認得的選項沒有擋下')
+    qr(3, 5).save(os.path.join(D16, 'closing.png'))
+    if '謝謝聆聽' not in built()[1][0]: bad.append('換了圖仍套用舊選擇')
+    if run('--closing=noqa')[0] or run('--keep=closing')[0] or 'closing' in record()['closing']: bad.append('改回維持原樣失敗')
+    return bad
+
+
 def by_hand():
     """自己調整：先看、不存，滿意才存；不合理的數值擋下。"""
     bad = []; reset(); draw('block', 10, 0, 10, 15).save(os.path.join(D16, 'cover.png')); base().save(os.path.join(D16, 'content.png'))
@@ -265,6 +306,7 @@ def part2():
     z3 = os.path.join(TMP, 'mv.zip'); i3 = os.path.join(TMP, 'i3'); os.makedirs(os.path.join(SK, '背景圖檢查'), exist_ok=True); base().save(os.path.join(SK, '背景圖檢查', 'x.jpg')); rc, out = run('--pack=' + z3); rc == 0 and zipfile.ZipFile(z3).extractall(i3); f3 = os.path.join(TMP, 'f3'); os.makedirs(f3)
     check(rc == 0 and run(skill=os.path.join(i3, 'ppt4g'), cwd=f3)[0] == 0 and json.load(open(os.path.join(i3, 'ppt4g', 'assets', 'my_bg16b9', 'bg_layout.json'), encoding='utf-8'))['pages']['cover']['choice'] == 'layout', '調整過的位置會跟著新安裝檔走 ' + ('' if rc == 0 else out))
     check(rc == 0 and not any('背景圖檢查' in n for n in zipfile.ZipFile(z3).namelist()), '預覽圖不會混進安裝檔'); shutil.rmtree(os.path.join(SK, '背景圖檢查'))
+    b = closing_cards(); check(not b, f'結尾頁卡片蓋住圖上的內容：會提醒、不誤報、選擇記得住、建置照做 {b or ""}')
     b = stale(); check(not b, f'換了圖、數值不合理、選維持原樣：都回到原位 {b or ""}'); b = by_hand(); check(not b, f'自己調整：先看再存，不合理的數值擋下 {b or ""}'); b = lengths(); check(not b, f'封面變窄後：放得下的不報，過長的擋下 {b or ""}')
     put_blocked(); t = time.time(); run(); t0 = time.time() - t; print(f'       8 張都有遮擋並找建議：{t0:.2f} 秒'); check(t0 < 30, '找建議位置的時間合理')
 
@@ -272,7 +314,7 @@ def part2():
 def part3():
     print('故意弄壞位置套用，檢查必須失敗')
     p = os.path.join(SK, 'ppt4g.js'); good = open(p, encoding='utf-8').read()
-    for name, a, b, fn in (('位置套用', '  BG_MOVE = readBgLayout(bg, aspect);\n', '', layouts), ('建置時的指紋比對', 'r && r.sha256 === sha', 'r', stale)):
+    for name, a, b, fn in (('位置套用', '  BG_MOVE = readBgLayout(bg, aspect);\n', '', layouts), ('建置時的指紋比對', 'r && r.sha256 === sha', 'r', stale), ('完全不印字', "if (BG_CLOSING === 'blank') return s;", '', closing_cards)):
         open(p, 'w', encoding='utf-8').write(good.replace(a, b)); reset(); check(a in good and bool(fn()), f'弄壞{name}：抓得到'); open(p, 'w', encoding='utf-8').write(good)
 
 

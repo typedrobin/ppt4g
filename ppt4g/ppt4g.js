@@ -311,19 +311,21 @@ function checkBgOverlap(bg, aspect) {
 // 使用者調整過的文字位置（bg_layout.json，由 check_bg.py 寫入）：只有自己的背景圖、指紋又相符才用；先看工作目錄，再看圖片資料夾。
 // { dx, dy } 是整組位移（吋）；封面另有 w（文字寬），大綱另有 w（項目文字寬）與 flip（插圖換到左邊）。數值不合理就當作沒調整。算法要和 check_bg.py 的 boxes() 一致。
 function readBgLayout(bg, aspect) {
-  const fs = require('fs'), out = {}; if (!bg.mine) return out;
+  const fs = require('fs'), out = {}; BG_CLOSING = ''; if (!bg.mine) return out;
   const pagesOf = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).pages || {}; } catch (e) { return {}; } };
   const recs = [pagesOf(path.join(process.cwd(), `bg_layout_${aspect === '4:3' ? '4b3' : '16b9'}.json`)), pagesOf(bg.dir + 'bg_layout.json')];
   for (const role of ['cover', 'outline', 'section', 'closing']) {
     if (!bg.pick[role]) continue;
     let sha; try { sha = require('crypto').createHash('sha256').update(fs.readFileSync(bg.dir + bg.pick[role])).digest('hex'); } catch (e) { continue; }
     const hit = recs.map((r) => r[role]).find((r) => r && r.sha256 === sha && ['clear', 'keep', 'layout'].includes(r.choice)), l = hit && hit.choice === 'layout' && hit.layout;
+    if (role === 'closing' && hit && ['noqa', 'blank'].includes(hit.closing)) BG_CLOSING = hit.closing;
     const num = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
     if (l && num(l.dx, -9, 9) && num(l.dy, -9, 9) && (role !== 'outline' || num(l.w, 6, 8.8)) && (role !== 'cover' || num(l.w, 8.25, 10.25))) out[role] = { dx: l.dx, dy: l.dy, w: l.w, flip: l.flip === true };
   }
   return out;
 }
 let BG_MOVE = {};   // create() 依紀錄設定
+let BG_CLOSING = '';   // 使用者替結尾圖選過：noqa＝不印問與答（規格檔仍寫了就照印並提醒）、blank＝沒有問與答時完全不印字（圖上已經有感謝語）
 const moveOf = (role) => BG_MOVE[role] || { dx: 0, dy: 0 };
 // 背景圖的色相（沒指定配色主題時用來挑主題；指定主題時用來決定要轉多少）：取背景圖裡「有色彩的像素」（OKLCH 彩度 0.025 以上，淡色底也算）的平均色相，
 // 選色相最接近的配色主題（themes.json 的 hue 同為標準 OKLCH）。背景圖幾乎沒有色彩（白、灰、黑白，有色彩的像素不到 3%）就是「無色彩」。
@@ -607,7 +609,9 @@ function qaProblems(qa) {   // 回傳問題清單（空陣列＝合格）；make
 }
 function closing({ text = '謝謝聆聽', sub = '', qa, cont = false } = {}) {
   const s = P.addSlide({ masterName: useMaster('CLOSING') });
+  if (qa && qa.length && BG_CLOSING && !cont) bgNote('使用者選過結尾頁不印問與答（卡片會蓋住背景圖上的內容），但規格檔寫了 meta.closing.qa，這次照印。不印請改成 "qa": false。');
   if (!qa || !qa.length) {
+    if (BG_CLOSING === 'blank') return s;
     const mv = moveOf('closing');
     T(s, text, { x: 7.0 + mv.dx, y: 5.37 + DY + mv.dy, w: 8.0, h: 0.99, fontSize: 60, bold: true, color: C.text1, align: 'center', valign: 'middle' });
     if (sub) T(s, sub, { x: 7.0 + mv.dx, y: 6.5 + DY + mv.dy, w: 8.0, h: 0.8, fontSize: 40, bold: true, color: C.accent2, align: 'center', valign: 'middle' });

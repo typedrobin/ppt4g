@@ -5,6 +5,7 @@
   python3 scripts/check_bg.py --apply=all            使用者選「套用建議」：把能移動的頁面改到建議位置；也可指定頁面 --apply=cover,section
   python3 scripts/check_bg.py --try=cover:dx=-8,dy=1 自己調整：從原本位置往左 8 吋、往下 1 吋，只產生預覽圖、不存；滿意後把 --try 換成 --apply
                                                      封面另有 w=8.25–10.25（文字寬）；大綱另有 w=6–8.8（項目文字寬）與 flip=1（插圖換到左邊）；兩種比例都有圖時加 --aspect=4:3 指定
+  python3 scripts/check_bg.py --closing=noqa         結尾頁不印問與答（卡片會蓋住圖上的 QR 碼、標誌或文字時）；--closing=blank 完全不印字（圖上已經有感謝語時）
   python3 scripts/check_bg.py --keep                 使用者選「維持原樣」：記下還沒處理的圖，以後不再問；也可指定頁面 --keep=content（調整過的頁面會回到原位）
   python3 scripts/check_bg.py --pack=新安裝檔.zip    把技能資料夾（含背景圖與紀錄）打包成新安裝檔，並解開確認不會再問
   python3 scripts/check_bg.py --build --aspect=16:9  建置時由 ppt4g.js 呼叫：前面漏了檢查才提醒，不產生預覽圖、不寫紀錄
@@ -90,7 +91,7 @@ def load(path):
 class Page:
     """縮小後的整頁背景圖；量過的格子記起來，試很多位置時不用重算（候選位置都差 0.25 吋的倍數，剛好是一格）。"""
     def __init__(self, path, aspect):   # 圖會被拉成整頁，照拉伸後的樣子量
-        self.im = load(path).resize((20 * PX, round((11.25 + EXTRA[aspect]) * PX)), Image.BOX); self.seen = {}
+        self.im = load(path).resize((20 * PX, round((11.25 + EXTRA[aspect]) * PX)), Image.BOX); self.seen = {}; self.path = path; self.aspect = aspect
 
     def cell(self, x0, y0, x1, y1):
         """(格子, 平均色, 明暗變化, 亮度)"""
@@ -102,6 +103,28 @@ class Page:
         """把文字框切成小格"""
         x0, y0, x1, y1 = (round(v * PX) for v in (x, y, x + w, y + h)); x1 = min(x1, self.im.width); y1 = min(y1, self.im.height)
         return [self.cell(cx, cy, min(cx + CELL, x1), min(cy + CELL, y1)) for cy in range(y0, y1 - CELL // 2, CELL) for cx in range(x0, x1 - CELL // 2, CELL)]
+
+
+COVERED = '圖上的內容（有問與答）'
+
+
+def covered(page):
+    """問與答的卡片會蓋住圖上哪些細密的內容（QR 碼、標誌、文字）：直、橫、兩個斜向都有很多次明暗交替才算；單一邊緣、線條、斜紋、大色塊不算。
+    用 0.5 吋和 1 吋兩種格子各量一次（每次移半格），小字和大 QR 碼才都抓得到。"""
+    n = 24; H = 11.25 + EXTRA[page.aspect]; gray = load(page.path).convert('L'); out = []
+    for k in (48, 24):   # 每吋像素；格子固定 24 像素
+        im = gray.resize((20 * k, round(H * k)), Image.BOX); got = []
+        for i in range(4 if EXTRA[page.aspect] else 3):   # 卡片位置同 ppt4g.js 的 QA_Y0、QA_PITCH、QA_ITEM_H
+            y0 = round((2.55 + i * 2.05) * k)
+            for y in range(y0, y0 + round(1.8 * k) - n + 1, n // 2):
+                for x in range(round(1.51 * k), round(18.75 * k) - n + 1, n // 2):
+                    c = im.crop((x, y, x + n, y + n)); lo, hi = c.getextrema()
+                    if hi - lo < 40: continue
+                    b = [v > (lo + hi) / 2 for v in c.tobytes()]
+                    turns = lambda dx, dy: sum(b[j * n + m] != b[(j + dy) * n + m + dx] for j in range(n - dy) for m in range(max(0, -dx), n - max(0, dx)))
+                    if min(turns(1, 0), turns(0, 1), turns(1, 1), turns(-1, 1)) >= 2 * n: got.append([v * PX / k for v in (x, y, x + n, y + n)])
+        if len(got) >= 3: out += got
+    return out
 
 
 def measure(page, role, aspect, inks, mv=None, pad=0):
@@ -197,7 +220,8 @@ def read_pages(path):
 
 
 def handled(aspect, role, sha):
-    return any(read_pages(p).get(role, {}).get('sha256') == sha for p in (work_record(aspect), os.path.join(folder(aspect), RECORD)))
+    """這張圖在這種頁面的處理紀錄（指紋相符才算），沒有回傳 None；和 ppt4g.js 一樣先看工作目錄。"""
+    return next((r for p in (work_record(aspect), os.path.join(folder(aspect), RECORD)) for r in [read_pages(p).get(role, {})] if r.get('sha256') == sha), None)
 
 
 def write_record(aspect, new):
@@ -220,7 +244,7 @@ def write_record(aspect, new):
 def scan(aspects, only=None, advise=False):
     """回傳 (有沒有自訂圖, 沒遮擋的新圖, 有遮擋的頁, 讀不出來的檔案)。處理過的圖只比對指紋，不分析。
     only＝指定頁面（處理過的也重新量）；advise＝順便找建議位置。"""
-    has = False; clear = {}; found = []; broken = []; inks = None
+    has = False; clear = {}; found = []; broken = []; inks = None; hidden = []
     for a in aspects:
         for role, f in pick(a).items():
             has = True; path = os.path.join(folder(a), f)
@@ -228,13 +252,14 @@ def scan(aspects, only=None, advise=False):
             try:
                 with open(path, 'rb') as fh: sha = hashlib.sha256(fh.read()).hexdigest()
                 if not only and handled(a, role, sha): continue
-                inks = inks or ink_lum(); page = Page(path, a); res = measure(page, role, a, inks)
+                inks = inks or ink_lum(); page = Page(path, a); res = measure(page, role, a, inks); hidden = covered(page) if role == 'closing' else []
+                if hidden: res.append([COVERED, 1.0, hidden])
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                 if (a, f) not in broken: broken.append((a, f))
                 continue
             hit = hits_of(res)
             if hit or only:
-                it = {'aspect': a, 'role': role, 'file': f, 'sha256': sha, 'hits': hit, 'page': page, 'inks': inks, 'move': None}
+                it = {'aspect': a, 'role': role, 'file': f, 'sha256': sha, 'hits': hit, 'page': page, 'inks': inks, 'move': None, 'covered': bool(hidden)}
                 if advise and hits_of(res, role, True): it['move'] = suggest(page, role, a, inks)
                 found.append(it)
             else: clear.setdefault(a, {})[role] = {'file': f, 'sha256': sha, 'choice': 'clear'}
@@ -261,16 +286,17 @@ SAMPLE = {   # 預覽圖上的示範文字：名稱 → [(文字, 字級)…]
 LEFT = {'cover': 1, 'outline': 1}   # 文字靠左的頁面，其他置中
 
 
-def render(item, mv, title, ok):
+def render(item, mv, title, ok, qa=None):
     """一張頁面示意圖：背景圖＋示範文字；被擋到的位置加紅框。"""
     s = 48; role, a = item['role'], item['aspect']; im = item['page'].im.resize((20 * s, round((11.25 + EXTRA[a]) * s)), Image.BICUBIC).convert('RGBA')
-    res = measure(item['page'], role, a, item['inks'], mv); hits = {h[0]: h[2] for h in hits_of(res)}; head = 56
+    res = measure(item['page'], role, a, item['inks'], mv) + ([h for h in item['hits'] if h[0] == COVERED] if qa else []); hits = {h[0]: h[2] for h in hits_of(res)}; head = 56
     # 結尾頁兩種版面只畫一種：能移動的有遮擋、或正在看調整結果，就畫沒有問與答的
-    qa = role == 'closing' and mv is None and not any('沒有' in n for n in hits)
+    if qa is None: qa = role == 'closing' and mv is None and not any('沒有' in n for n in hits)
     show = [b for b in boxes(role, a, mv) if role != 'closing' or (b[0].endswith('（有問與答）') == qa)]
     layer = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(layer)
     if qa:
-        for i in range(3): d.rectangle([1.51 * s, (2.55 + i * 2.05) * s, 18.75 * s, (4.35 + i * 2.05) * s], fill=(225, 225, 235, 255))
+        for i in range(4 if EXTRA[a] else 3): d.rectangle([1.51 * s, (2.55 + i * 2.05) * s, 18.75 * s, (4.35 + i * 2.05) * s], fill=(225, 225, 235, 150 if COVERED in hits else 255))   # 會蓋住內容時畫成半透明，看得到底下是什麼
+        for c in hits.get(COVERED, []): d.rectangle([v * s / PX for v in c], fill=(214, 30, 30, 110))
     for name, x, y, w, h, *_ in show:
         if name in hits:
             for c in hits[name]: d.rectangle([v * s / PX for v in c], fill=(214, 30, 30, 70))
@@ -289,8 +315,11 @@ def render(item, mv, title, ok):
 
 def preview(item, out, mv=None):
     """左（現在）右（建議或試著調整的位置）並排；沒有可移動的位置就只有一張。"""
-    parts = [render(item, None, '現在：紅框裡的字會被圖案擋到' if item['hits'] else '原本的位置', not item['hits'])]
-    if mv:
+    if item['covered']:   # 結尾頁：左＝印問與答，右＝不印
+        left = hits_of(measure(item['page'], 'closing', item['aspect'], item['inks'], mv), 'closing', True)
+        parts = [render(item, None, '印問與答：卡片會蓋住紅色的地方', False, True), render(item, mv, '不印問與答：仍有字會被擋到' if left else '不印問與答', not left, False)]
+    else: parts = [render(item, None, '現在：紅框裡的字會被圖案擋到' if item['hits'] else '原本的位置', not item['hits'])]
+    if mv and not item['covered']:
         left = hits_of(measure(item['page'], item['role'], item['aspect'], item['inks'], mv), item['role'], True)
         parts.append(render(item, mv, '調整後：仍有字會被擋到' if left else '調整後：移到沒有圖案的地方', not left))
     w = sum(p.width for p in parts) + 24 * (len(parts) - 1); sheet = Image.new('RGB', (w, parts[0].height), 'white'); x = 0
@@ -309,27 +338,48 @@ def shot(it, opts, mv):
     p = os.path.join(out_dir(opts), f"{FOLDERS[it['aspect']][5:]}_{it['role']}.jpg"); preview(it, p, mv); return p
 
 
+MODES = {'noqa': '結尾頁不印問與答', 'blank': '結尾頁完全不印字（圖上已經有感謝語）'}
+
+
+def closing_note():
+    """使用者替目前的結尾圖選過不印問與答時，提醒 AI 規劃時照用。"""
+    out = ''
+    for a in FOLDERS:
+        f = pick(a).get('closing')
+        if not f: continue
+        try: sha = hashlib.sha256(open(os.path.join(folder(a), f), 'rb').read()).hexdigest()
+        except OSError: continue
+        p = handled(a, 'closing', sha); m = p.get('closing') if p else None
+        if m in MODES: out += f'（給 AI：{a} 的背景圖，使用者選過「{MODES[m]}」；規劃表的預設值寫「不印」，規格檔寫 meta.closing.qa: false，不必再問。）\n'
+    return out
+
+
 def cmd_check(opts):
     has, clear, found, broken = scan(list(FOLDERS), advise=True)
     if not has: print('沒有使用者自己的背景圖，不用處理。'); return 0
     for a, p in clear.items(): write_record(a, p)
     for a, f in broken: print(f'注意：{a} 的 {f} 讀不出來，沒有檢查；請換一個檔案。')
-    if not found: print('背景圖不用處理：沒有新的遮擋。直接照平常的開場進行，不必向使用者提起。'); return 0
+    if not found: print('背景圖不用處理：沒有新的遮擋。直接照平常的開場進行，不必向使用者提起。'); print(closing_note(), end=''); return 0
     many = len({i['aspect'] for i in found}) > 1; files = [shot(it, opts, it['move']) for it in found]
-    can = [it for it in found if it['role'] != 'content' and hits_of(it['hits'], it['role'], True)]; good = [it for it in can if it['move']]; fixed = [it for it in found if it not in can]
+    can = [it for it in found if it['role'] != 'content' and hits_of(it['hits'], it['role'], True)]; good = [it for it in found if it['move'] or it['covered']]; fixed = [it for it in found if it not in can and not it['covered']]; hide = [it for it in found if it['covered']]
     print('背景圖有新的遮擋。把預覽圖交給使用者，照下面這段話說，等他選好再往下做（他說「直接做」或沒有人能回覆時：不等、不記錄，交付時再說）：\n')
-    print('---\n我發現你換了新的背景圖，有些圖案會擋到文字。預覽圖上紅框裡的字，就是會被擋到的地方：\n')
-    for it in found: print(f"- {label(it, many)}（{it['file']}）：{'、'.join(h[0] for h in it['hits'])}" + (f"。建議{say_move(it['role'], it['move'])}" if it['move'] else ''))
+    print('---\n我發現你換了新的背景圖，' + '，'.join((['有些圖案會擋到文字'] if any(h[0] != COVERED for i in found for h in i['hits']) else []) + (['結尾頁的問與答卡片會蓋住圖上的內容'] if hide else [])) + '。預覽圖上紅色標出來的，就是有問題的地方：\n')
+    for it in found:
+        t = [h[0] for h in it['hits'] if h[0] != COVERED]; say = ['、'.join(t)] if t else []
+        if it['covered']: say.append('問與答的卡片會蓋住圖上的內容（例如 QR 碼、標誌或文字）')
+        if it['covered'] or it['move']: say.append('建議' + '，'.join((['不印問與答'] if it['covered'] else []) + ([say_move(it['role'], it['move'])] if it['move'] else [])))
+        print(f"- {label(it, many)}（{it['file']}）：{'。'.join(say)}")
     print('\n**這是第一次使用這組圖才需要的步驟，做一次就好。** 選好並存好以後，只有換了新的圖才會再問。如果要重新安裝一次才存得住，我會把新的安裝檔給你。\n\n你想怎麼處理？')
     opt = []
     if good: opt.append(f"套用建議的位置（最省事）：{'、'.join(label(i, many) for i in good)}，調整後的樣子在預覽圖右邊")
+    if hide: opt.append(f"{'、'.join(label(i, many) for i in hide)}完全不印字：圖上已經有「感謝聆聽」之類的字時選這個，才不會重複")
     if can: opt.append(f"自己調整：{'、'.join(label(i, many) for i in can)}，用說的就好，例如「標題往左一點」，我調好先給你看")
     opt += ['換圖：給我新的圖，我會幫你換上', '維持原樣：照現在的樣子使用']
     print('\n'.join(f'{i}. {t}' for i, t in enumerate(opt, 1)))
     if can and fixed: print(f"\n{'、'.join(label(i, many) for i in fixed)}的文字不能移動，只能換圖或維持原樣。")
     none = [i for i in can if not i['move']]
     if none: print(f"\n{'、'.join(label(i, many) for i in none)}找不到完全沒有圖案的位置，所以沒有建議；可以自己調整、換圖或維持原樣。")
-    if any(i['role'] == 'closing' and i['move'] and len(hits_of(i['hits'])) > len(hits_of(i['hits'], 'closing', True)) for i in found): print('\n結尾頁有印問與答時文字不能移動，建議的位置只用在沒有印問與答的時候。')
+    if any(i['role'] == 'closing' and i['move'] and not i['covered'] and len(hits_of(i['hits'])) > len(hits_of(i['hits'], 'closing', True)) for i in found): print('\n結尾頁有印問與答時文字不能移動，建議的位置只用在沒有印問與答的時候。')
     print('---\n\n預覽圖：\n' + '\n'.join(files))
     return 4
 
@@ -344,8 +394,8 @@ def save(new):
     return 0
 
 
-def entry(it, choice, mv=None):
-    return {'file': it['file'], 'sha256': it['sha256'], 'choice': choice, **({'layout': mv} if mv else {}), 'blocked': [h[0] for h in it['hits']]}
+def entry(it, choice, mv=None, mode=None):
+    return {'file': it['file'], 'sha256': it['sha256'], 'choice': choice, **({'layout': mv} if mv else {}), **({'closing': mode} if mode else {}), 'blocked': [h[0] for h in it['hits']]}
 
 
 def roles_of(text):
@@ -372,12 +422,12 @@ def cmd_apply(opts):
     if only is False: print(f"失敗：頁面只能是 {'、'.join(ROLES)}。"); return 1
     _, clear, found, _ = scan(aspects_of(opts), only, advise=True); new = {}; done = []; rest = []
     for it in found:
-        if it['move']: new.setdefault(it['aspect'], {})[it['role']] = entry(it, 'layout', it['move']); done.append(it)
+        if it['move'] or it['covered']: new.setdefault(it['aspect'], {})[it['role']] = entry(it, 'layout' if it['move'] else 'keep', it['move'], 'noqa' if it['covered'] else None); done.append(it)
         elif it['hits']: rest.append(it)
     if not done: print('沒有可以套用的建議位置。請使用者選自己調整、換圖或維持原樣。'); return 1
     for a, p in clear.items(): new.setdefault(a, {}).update(p)
     if save(new): return 1
-    for it in done: print(f"已套用 {it['aspect']} {NAMES[it['role']]}：{say_move(it['role'], it['move'])}")
+    for it in done: print(f"已套用 {it['aspect']} {NAMES[it['role']]}：{'，'.join((['不印問與答'] if it['covered'] else []) + ([say_move(it['role'], it['move'])] if it['move'] else []))}")
     if rest: print(f"還沒處理：{'、'.join(it['aspect'] + ' ' + NAMES[it['role']] for it in rest)}。請使用者選換圖或維持原樣；選維持原樣就執行 --keep。")
     return 0
 
@@ -403,7 +453,19 @@ def cmd_adjust(opts, store):
     print(f"{NAMES[role]}：{say_move(role, mv)}。" + (f"仍會被擋到：{'、'.join(h[0] for h in left)}；請告訴使用者，由他決定要不要接受。" if left else '沒有遮擋。'))
     if not store or opts.get('preview'): print('預覽圖：' + shot(it, opts, mv))
     if not store: print('（還沒存。使用者滿意後，把 --try 換成 --apply 再執行一次。）'); return 0
-    return save({a: {role: entry(it, 'layout', mv)}})
+    return save({a: {role: entry(it, 'layout', mv, 'noqa' if it['covered'] else None)}})
+
+
+def cmd_closing(opts):
+    """結尾頁不印問與答（noqa，字會被擋到就一起移開）或完全不印字（blank）"""
+    mode = opts['closing']
+    if mode not in MODES: print('失敗：--closing 只能是 noqa（不印問與答）或 blank（完全不印字）。'); return 1
+    _, clear, found, _ = scan(aspects_of(opts), ['closing'], advise=mode == 'noqa')
+    if not found: print('失敗：沒有結尾頁的自訂背景圖。'); return 1
+    if save({it['aspect']: {'closing': entry(it, 'layout' if it['move'] else 'keep', it['move'], mode)} for it in found}): return 1
+    print(f'{MODES[mode]}。規格檔寫 meta.closing.qa: false。')
+    if any(it['hits'] and not it['move'] and hits_of(it['hits'], 'closing', True) for it in found) and mode == 'noqa': print('注意：結尾文字仍會被圖案擋到，而且找不到沒有圖案的位置；請告訴使用者。')
+    return 0
 
 
 def cmd_pack(out):
@@ -435,17 +497,18 @@ def cmd_pack(out):
 
 def cmd_build(aspect):
     _, _, found, _ = scan([aspect])   # 讀不出來的檔案由 ppt4g.js 的 checkBg 提醒
-    if found: print(f"背景圖可能擋到文字：{'；'.join(NAMES[i['role']] + '的' + '、'.join(h[0] for h in i['hits']) for i in found)}。交付時要告訴使用者；執行 python3 scripts/check_bg.py 可看預覽圖並請他選擇處理方式。")
+    if found: print(f"背景圖可能擋到文字：{'；'.join(NAMES[i['role']] + '的' + '、'.join('問與答卡片會蓋住圖上的內容' if h[0] == COVERED else h[0] for h in i['hits']) for i in found)}。交付時要告訴使用者；執行 python3 scripts/check_bg.py 可看預覽圖並請他選擇處理方式。")
     return 0
 
 
 def main():
     opts = dict((a.lstrip('-').split('=', 1) + [''])[:2] for a in sys.argv[1:])
-    unknown = set(opts) - {'preview', 'keep', 'apply', 'try', 'pack', 'build', 'aspect'}
+    unknown = set(opts) - {'preview', 'keep', 'apply', 'try', 'closing', 'pack', 'build', 'aspect'}
     if 'try' in opts and not opts['try'] or unknown or ('pack' in opts and not opts['pack']) or opts.get('aspect', '16:9') not in FOLDERS: print(__doc__); return 1
     if 'build' in opts: return cmd_build(opts.get('aspect', '16:9'))
     if 'try' in opts: return cmd_adjust(opts, False)
     if 'apply' in opts: return cmd_adjust(opts, True) if ':' in opts['apply'] else cmd_apply(opts)
+    if 'closing' in opts: return cmd_closing(opts)
     if 'keep' in opts: return cmd_keep(opts)
     if 'pack' in opts: return cmd_pack(opts['pack'])
     return cmd_check(opts)
