@@ -308,6 +308,23 @@ function checkBgOverlap(bg, aspect) {
     if (out) bgNote(out);
   } catch (e) { bgNote('無法檢查背景圖有沒有擋到文字，請在縮圖總表確認字看得清楚。'); }
 }
+// 使用者調整過的文字位置（bg_layout.json，由 check_bg.py 寫入）：只有自己的背景圖、指紋又相符才用；先看工作目錄，再看圖片資料夾。
+// { dx, dy } 是整組位移（吋）；封面另有 w（文字寬），大綱另有 w（項目文字寬）與 flip（插圖換到左邊）。數值不合理就當作沒調整。算法要和 check_bg.py 的 boxes() 一致。
+function readBgLayout(bg, aspect) {
+  const fs = require('fs'), out = {}; if (!bg.mine) return out;
+  const pagesOf = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).pages || {}; } catch (e) { return {}; } };
+  const recs = [pagesOf(path.join(process.cwd(), `bg_layout_${aspect === '4:3' ? '4b3' : '16b9'}.json`)), pagesOf(bg.dir + 'bg_layout.json')];
+  for (const role of ['cover', 'outline', 'section', 'closing']) {
+    if (!bg.pick[role]) continue;
+    let sha; try { sha = require('crypto').createHash('sha256').update(fs.readFileSync(bg.dir + bg.pick[role])).digest('hex'); } catch (e) { continue; }
+    const hit = recs.map((r) => r[role]).find((r) => r && r.sha256 === sha && ['clear', 'keep', 'layout'].includes(r.choice)), l = hit && hit.choice === 'layout' && hit.layout;
+    const num = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
+    if (l && num(l.dx, -9, 9) && num(l.dy, -9, 9) && (role !== 'outline' || num(l.w, 6, 8.8)) && (role !== 'cover' || num(l.w, 8.25, 10.25))) out[role] = { dx: l.dx, dy: l.dy, w: l.w, flip: l.flip === true };
+  }
+  return out;
+}
+let BG_MOVE = {};   // create() 依紀錄設定
+const moveOf = (role) => BG_MOVE[role] || { dx: 0, dy: 0 };
 // 背景圖的色相（沒指定配色主題時用來挑主題；指定主題時用來決定要轉多少）：取背景圖裡「有色彩的像素」（OKLCH 彩度 0.025 以上，淡色底也算）的平均色相，
 // 選色相最接近的配色主題（themes.json 的 hue 同為標準 OKLCH）。背景圖幾乎沒有色彩（白、灰、黑白，有色彩的像素不到 3%）就是「無色彩」。
 // 色相在 Python（PIL）裡算，避免與 hex2lch 的近似混在一起。回傳 { colored, hue, nearest }；讀不出來回傳 null。
@@ -395,12 +412,16 @@ function create({ title = '', author = '', sections = [], effects = true, animat
   if (!theme) theme = bg.files.length ? themeFromBg(bg) : '石墨灰';
   const recolor = explicitTheme ? recolorBg(bg, theme) : { map: {}, note: '' };   // 只有使用者明確指定主題才轉背景色
   HAS_COVER_ART = !!bg.pick.cover;
+  BG_MOVE = readBgLayout(bg, aspect);
+  if (Object.keys(BG_MOVE).length) console.log(`[ppt4g] 套用使用者為背景圖調整過的文字位置：${Object.keys(BG_MOVE).map((r) => ({ cover: '封面', outline: '大綱', section: '章節頁', closing: '結尾頁' })[r]).join('、')}`);
   console.log(`[ppt4g] 背景：${path.relative(ROOT, bg.dir)} ${bg.files.length ? '有 ' + bg.files.length + ' 張圖檔 → 使用' + (bg.mine ? '使用者自己的' : '這些') + '背景圖' : '沒有圖檔 → 純白底'}；配色主題：${theme}${recolor.note}`);
   NOTES_ON_SLIDE = notesOnSlide !== false;
   applyPalette(theme);
   EXTRA = PAGE_H[aspect] - 11.25; DY = EXTRA / 2; TDY = 0; LDY = EXTRA ? 0.4 : 0;
   LAYOUT.bottom = 9.6 + EXTRA; LAYOUT.top = TOP_WITH_LEAD + LDY;
-  OUTLINE_TEXT.y = 2.98 + DY; OUTLINE_ILLUS.y = 3.84 + DY;
+  const om = { w: 8.8, flip: false, ...moveOf('outline') };   // 沒調整＝原位置：文字 x=4.4 寬 8.8、插圖 x=13.68
+  OUTLINE_TEXT.w = om.w; OUTLINE_TEXT.x = (om.flip ? 7.87 : 4.4) + om.dx; OUTLINE_ILLUS.x = (om.flip ? 3.75 : 13.68 - (8.8 - om.w)) + om.dx;
+  OUTLINE_TEXT.y = 2.98 + DY + om.dy; OUTLINE_ILLUS.y = 3.84 + DY + om.dy;
   OUTLINE_TEXT.h = Math.min(7.25, LAYOUT.bottom - OUTLINE_TEXT.y);   // v10.27：大綱文字框底緣不超過內容區底線（16:9 為 9.6 吋，6.62 吋高），容量估算才不會把文字算進備忘稿保留區（y>9.7）；4:3 仍是 7.25
   const bgOf = (role) => (bg.pick[role] ? { path: recolor.map[bg.pick[role]] || (bg.dir + bg.pick[role]) } : { color: 'FFFFFF' });
   NO_EFFECTS = effects === false; ANIMATE = animate;
@@ -414,9 +435,9 @@ function create({ title = '', author = '', sections = [], effects = true, animat
   const ph = (x, y, w, h, fs, align = 'left', valign = 'middle') => ({ placeholder: { options: { name: 'title', type: 'title', x, y, w, h, fontSize: fs, bold: true, color: C.text2, align, valign, margin: 0 }, text: '' } });
   // 母片延遲定義：用到哪種頁面才定義（pptxgenjs 會把已定義母片的背景圖嵌入檔案，沒用到的也一樣會佔空間）。
   MASTERS = {
-    COVER: { title: 'COVER', background: bgOf('cover'), objects: [ph(COVER_X(), 1.29 + DY, 10.25, 4.33, 72)] },
-    OUTLINE: { title: 'OUTLINE', background: bgOf('outline'), objects: [ph(3.75, 1.05, 10.83, 1.83, 72)] },
-    SECTION: { title: 'SECTION', background: bgOf('section'), objects: [ph(4.0, 3.7 + DY, 12.0, 2.4, 72, 'center')] },   // v10.11：框高 1.8→2.4（中心不動 4.9），72pt 兩行放得下
+    COVER: { title: 'COVER', background: bgOf('cover'), objects: [ph(COVER_X(), 1.29 + DY + moveOf('cover').dy, COVER_W(), 4.33, 72)] },
+    OUTLINE: { title: 'OUTLINE', background: bgOf('outline'), objects: [ph(OUTLINE_TEXT.x - 0.65, 1.05 + om.dy, 10.83, 1.83, 72)] },
+    SECTION: { title: 'SECTION', background: bgOf('section'), objects: [ph(4.0 + moveOf('section').dx, 3.7 + DY + moveOf('section').dy, 12.0, 2.4, 72, 'center')] },   // v10.11：框高 1.8→2.4（中心不動 4.9），72pt 兩行放得下
     CONTENT: {
       title: 'CONTENT', background: bgOf('content'), objects: [ph(1.46, TDY, 17.08, TITLE_H, TITLE_PT, 'center')],   // 標題水平置中（版位中心 x=10.00＝頁面正中央）
       slideNumber: { x: 17.2, y: 10.2 + EXTRA, w: 1.8, h: 0.7, fontSize: 28, color: GRAY, align: 'right', fontFace: FONT },
@@ -481,9 +502,10 @@ function illus(s, file, { x = 15.0, y = LAYOUT.top + (LAYOUT.bottom - LAYOUT.top
 const sec =(o) => (o && o.section ? { sectionTitle: o.section } : {});
 // 封面標題不可折行：主標、副標各占一行（最多 2 行），每行都要在 10.25 吋內放得下。
 // 主標 72pt、副標 56pt，兩行各自縮排：主標最小 60pt（約 11 字）、副標最小 48pt（約 14 字）；再長就是必修錯誤，請改寫成更短的主標／副標，不要折行。
-const COVER_PT = 72, COVER_MIN = 60, COVER_SUB_PT = 56, COVER_SUB_MIN = 48, COVER_W = 10.25;
+const COVER_PT = 72, COVER_MIN = 60, COVER_SUB_PT = 56, COVER_SUB_MIN = 48;
+const COVER_W = () => moveOf('cover').w || 10.25;   // 使用者為自己的背景圖調整過才可能變窄（最窄 8.25 吋）；標題照樣縮字或擋下
 let HAS_COVER_ART = true;   // create() 依 bg.pick.cover 設定：有封面背景圖＝文字靠右（圖在左）；沒有＝版位相同、左側留白（v10.32：主標改靠左，與作者對齊）
-const COVER_X = () => 9.0;   // 封面一律左圖右文：版位寬不變（10.25 吋），字數與縮字規則不受影響
+const COVER_X = () => 9.0 + moveOf('cover').dx;   // 封面一律左圖右文（使用者為自己的背景圖調整過才會移動）；版位寬平常是 10.25 吋
 // v10.20：封面不放插圖（使用者決定）；左欄留給封面背景圖（有的話）或留白，文字一律在 x=9.0 起的右欄。
 function cover({ title, author, date, sub = [], section } = {}) {
   const s = P.addSlide(Object.assign({ masterName: useMaster('COVER') }, sec({ section })));
@@ -491,15 +513,21 @@ function cover({ title, author, date, sub = [], section } = {}) {
   if (ls.length > 2) violate(`第 ${pageNo()} 頁封面標題有 ${ls.length} 行；封面標題最多 2 行（主標、副標各一行），其餘說明請放進 sub。`);
   const pts = ls.map((t, i) => {
     const [base, min] = i === 0 ? [COVER_PT, COVER_MIN] : [COVER_SUB_PT, COVER_SUB_MIN];
-    const p = fitPt(t, COVER_W, base, min);
-    if (p === null) violate(`第 ${pageNo()} 頁封面${i === 0 ? '主標' : '副標'}「${t}」太長（${[...t].length} 字，約 ${em(t).toFixed(1)} em）。封面標題不可折行，${i === 0 ? '主標' : '副標'}每行最多約 ${Math.floor(COVER_W * 0.97 * 72 / min)} 個中文字（超過 ${Math.floor(COVER_W * 0.97 * 72 / base)} 字會自動縮到 ${min}–${base - 2}pt），請改寫成更短的${i === 0 ? '主標' : '副標'}，較長的描述放進 sub。`);
+    const p = fitPt(t, COVER_W(), base, min);
+    if (p === null) violate(`第 ${pageNo()} 頁封面${i === 0 ? '主標' : '副標'}「${t}」太長（${[...t].length} 字，約 ${em(t).toFixed(1)} em）。封面標題不可折行，${i === 0 ? '主標' : '副標'}每行最多約 ${Math.floor(COVER_W() * 0.97 * 72 / min)} 個中文字（超過 ${Math.floor(COVER_W() * 0.97 * 72 / base)} 字會自動縮到 ${min}–${base - 2}pt），請改寫成更短的${i === 0 ? '主標' : '副標'}，較長的描述放進 sub。`);
     return p || base;
   });
   // 字型大小寫在 run 上（母片的 72pt 會蓋掉段落層級設定）；主標、副標各自一個大小
   s.addText(ls.map((t, i) => ({ text: t, options: { fontSize: pts[i], breakLine: i < ls.length - 1 } })), { placeholder: 'title' });
-  T(s, author || '', { x: COVER_X(), y: 5.38 + DY, w: 10.25, h: 0.88, fontSize: 48, bold: true, color: ACC.core.main, valign: 'middle', align: 'left' });
-  T(s, date || '', { x: COVER_X() + 0.02, y: 6.3 + DY, w: HAS_COVER_ART ? 8.39 : 10.25, h: 0.66, fontSize: 48, bold: true, color: GRAY, valign: 'middle', align: 'left' });
-  if (sub.length) T(s, lines(sub), { x: COVER_X() + 0.02, y: 7.3 + DY, w: 10.25, h: 1.1, fontSize: 26, color: GRAY, align: 'left' });
+  const cw = COVER_W();
+  if (cw < 10.25) {   // 文字區變窄時，作者、日期、說明小字不縮字，放不下就請使用者改短（沒調整過的版面不受影響）
+    const room = (pt) => Math.floor(cw * 0.97 * 72 / pt), tip = '（封面文字區為了避開背景圖變窄了），請改短，或重新調整封面位置。';
+    for (const [n, t] of [['作者', author], ['日期', date]]) if (t && wrapLines(String(t), 48, cw) > 1) violate(`第 ${pageNo()} 頁封面${n}「${t}」一行放不下，最多約 ${room(48)} 個中文字${tip}`);
+    if (sub.length && sub.reduce((k, t) => k + wrapLines(String(t), 26, cw), 0) > Math.max(2, sub.length)) violate(`第 ${pageNo()} 頁封面說明小字放不下，每行最多約 ${room(26)} 個中文字${tip}`);
+  }
+  T(s, author || '', { x: COVER_X(), y: 5.38 + DY + moveOf('cover').dy, w: cw, h: 0.88, fontSize: 48, bold: true, color: ACC.core.main, valign: 'middle', align: 'left' });
+  T(s, date || '', { x: COVER_X() + 0.02, y: 6.3 + DY + moveOf('cover').dy, w: HAS_COVER_ART ? Math.min(8.39, cw) : 10.25, h: 0.66, fontSize: 48, bold: true, color: GRAY, valign: 'middle', align: 'left' });
+  if (sub.length) T(s, lines(sub), { x: COVER_X() + 0.02, y: 7.3 + DY + moveOf('cover').dy, w: cw, h: 1.1, fontSize: 26, color: GRAY, align: 'left' });
   return s;
 }
 // 大綱頁一定要有「情境插圖」（表現這份簡報所處的場景或要解決的問題；與內容頁插圖不同，不計入張數）。
@@ -543,7 +571,8 @@ function section(title, desc = '', { section: sc } = {}) {
   s.addText(runs, { placeholder: 'title' });
   const titleH = Math.min(nl, 2) * 1.2 * pt / 72;
   const descY = nl > 1 ? Math.max(6.0, 4.9 + titleH / 2 + 0.3) : 6.0;   // 一行時位置不變
-  if (desc) T(s, desc, two ? { x: x0, y: descY + DY, w: 10.0, h: 1.64, fontSize: 48, bold: true, color: C.text1, align: 'left' } : { x: 5.0, y: descY + DY, w: 10.0, h: 1.64, fontSize: 48, bold: true, color: C.text1, align: 'center' });
+  const mv = moveOf('section');
+  if (desc) T(s, desc, two ? { x: x0 + mv.dx, y: descY + DY + mv.dy, w: 10.0, h: 1.64, fontSize: 48, bold: true, color: C.text1, align: 'left' } : { x: 5.0 + mv.dx, y: descY + DY + mv.dy, w: 10.0, h: 1.64, fontSize: 48, bold: true, color: C.text1, align: 'center' });
   return s;
 }
 function content(title, { section: sc } = {}) {
@@ -579,8 +608,9 @@ function qaProblems(qa) {   // 回傳問題清單（空陣列＝合格）；make
 function closing({ text = '謝謝聆聽', sub = '', qa, cont = false } = {}) {
   const s = P.addSlide({ masterName: useMaster('CLOSING') });
   if (!qa || !qa.length) {
-    T(s, text, { x: 7.0, y: 5.37 + DY, w: 8.0, h: 0.99, fontSize: 60, bold: true, color: C.text1, align: 'center', valign: 'middle' });
-    if (sub) T(s, sub, { x: 7.0, y: 6.5 + DY, w: 8.0, h: 0.8, fontSize: 40, bold: true, color: C.accent2, align: 'center', valign: 'middle' });
+    const mv = moveOf('closing');
+    T(s, text, { x: 7.0 + mv.dx, y: 5.37 + DY + mv.dy, w: 8.0, h: 0.99, fontSize: 60, bold: true, color: C.text1, align: 'center', valign: 'middle' });
+    if (sub) T(s, sub, { x: 7.0 + mv.dx, y: 6.5 + DY + mv.dy, w: 8.0, h: 0.8, fontSize: 40, bold: true, color: C.accent2, align: 'center', valign: 'middle' });
     return s;
   }
   qaProblems(qa).forEach((m) => violate(`第 ${pageNo()} 頁結尾頁的問與答：${m}`));

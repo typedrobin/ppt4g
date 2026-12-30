@@ -151,7 +151,7 @@ def hang_outline(t, stats):
 
 
 # v10.13：章節頁標題折成兩行時，整塊在頁面正中央、行內靠左（algn="l"），第 2 段縮排一個序號寬（「二、」＝2 個全形字寬）。
-# pptxgenjs 對版位文字忽略 x／w、也只有項目符號才寫縮排，所以在這裡補：①版位左緣＝10 吋 − 整塊寬／2、右緣固定 16 吋；②第 2 段 marL。
+# pptxgenjs 對版位文字忽略 x／w、也只有項目符號才寫縮排，所以在這裡補：①版位左緣＝版位中心 − 整塊寬／2、右緣不動（預設中心 10 吋、右緣 16 吋；使用者調整過背景圖版面時跟著移動）；②第 2 段 marL。
 # 字寬估算與 ppt4g.js 的 em() 同一套（全形 1.0、大寫 0.72、其他半形 0.6、空白 0.25），副標的左緣也用同一個數字。
 # 辨識：標題版位、恰好 2 段、兩段都靠左、第 1 段以序號開頭（內容頁標題一律置中，不會誤中）。
 def _em(txt):
@@ -167,9 +167,12 @@ def hang_section(t, stats):
         if not mm or not sz or ' marL="0"' not in paras[1]: return blk
         pt = int(sz.group(1)) / 100; hang_em = _em(mm.group(0))
         block_in = max(_em(txts[0]), hang_em + _em(txts[1])) * pt / 72
-        left = int((10 - block_in / 2) * 914400); hang = int(hang_em * pt * 12700)
+        box = re.search(r'<a:off x="(\d+)" y="\d+"/><a:ext cx="(\d+)"', blk)
+        if not box: return blk
+        x, cx = int(box.group(1)), int(box.group(2)); right = x + cx
+        left = int(((x + cx / 2) / 914400 - block_in / 2) * 914400); hang = int(hang_em * pt * 12700)
         stats['hang'] = stats.get('hang', 0) + 1
-        out = re.sub(r'<a:off x="\d+" y="(\d+)"/><a:ext cx="\d+" cy="(\d+)"/>', lambda g: '<a:off x="%d" y="%s"/><a:ext cx="%d" cy="%s"/>' % (left, g.group(1), 16 * 914400 - left, g.group(2)), blk, count=1)
+        out = re.sub(r'<a:off x="\d+" y="(\d+)"/><a:ext cx="\d+" cy="(\d+)"/>', lambda g: '<a:off x="%d" y="%s"/><a:ext cx="%d" cy="%s"/>' % (left, g.group(1), right - left, g.group(2)), blk, count=1)
         return out.replace(paras[1], paras[1].replace(' indent="0" marL="0"', ' marL="%d" indent="0"' % hang, 1), 1)
     return re.sub(r'<p:sp>.*?</p:sp>', sp, t, flags=re.S)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""背景圖遮擋檢查（scripts/check_bg.py，議題 #58）的測試。用法：python3 maintaining/tests/check_bg_overlap.py（約 1 分鐘；需要 node、python-pptx）
+"""背景圖遮擋檢查（scripts/check_bg.py，議題 #58）的測試。用法：python3 maintaining/tests/check_bg_overlap.py（分三段同時跑，約 1 分鐘；需要 node、python-pptx）
 全程在技能的暫存複本上做，不動技能本身。檢查：抓得到遮擋、不亂提醒、只問一次、資料夾不能寫入、打包重裝、特殊情況、文字位置和實際簡報一致、
-沒有遮擋或選了維持原樣時簡報不變、速度，最後故意弄壞程式，確認上面的檢查真的會失敗。"""
+沒有遮擋或選了維持原樣時簡報不變、建議位置與自己調整、速度，最後故意弄壞程式，確認上面的檢查真的會失敗。"""
 import hashlib, importlib.util, json, os, shutil, subprocess, sys, tempfile, time, zipfile
 from PIL import Image, ImageDraw
 sys.dont_write_bytecode = True
@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); SRC = os.path.dirname(os.path
 TMP = tempfile.mkdtemp(prefix='bgoverlap_'); SK = os.path.join(TMP, 'skill'); CWD = os.path.join(TMP, 'work'); os.makedirs(CWD)
 shutil.copytree(SRC, SK, ignore=shutil.ignore_patterns('__pycache__', '*.pptx', '*.zip'))
 D16, D43 = (os.path.join(SK, 'assets', d) for d in ('my_bg16b9', 'my_bg4b3'))
-fails = []; ONCE = '這組圖只需要確認一次'
+fails = []; ONCE = '這是第一次使用這組圖才需要的步驟，做一次就好'
 
 
 def check(ok, msg):
@@ -51,7 +51,7 @@ def draw(shape, x, y, w, h, aspect='16:9', color=(70, 60, 120)):
 
 
 def hits(im, role, aspect='16:9'):
-    p = os.path.join(TMP, 'probe.png'); im.save(p); return [n for n, share, _ in C.measure(p, role, aspect, INK)[0] if share > C.BAD_SHARE]
+    p = os.path.join(TMP, 'probe.png'); im.save(p); return [n for n, share, _ in C.measure(C.Page(p, aspect), role, aspect, INK) if share > C.BAD_SHARE]
 
 
 def detection():
@@ -76,7 +76,7 @@ def ask_once():
     bad = []; reset(); draw('block', 9, 2.4, 6, 2).save(os.path.join(D16, 'cover.png')); base().save(os.path.join(D16, 'content.png')); draw('block', 12, 4, 6, 3, '4:3').save(os.path.join(D43, 'cover.png'))
     rc, out = run()
     if rc != 4 or '16:9 封面' not in out or '4:3 封面' not in out: bad.append('兩種比例沒有一次問完')
-    if ONCE not in out or out.find(ONCE) > out.find('1. 換圖'): bad.append('選項前沒有說明只要確認一次')
+    if ONCE not in out or out.find(ONCE) > out.find('\n1. '): bad.append('選項前沒有說明只要確認一次')
     if '背景圖檢查' not in ''.join(os.listdir(CWD)) or len(os.listdir(os.path.join(CWD, '背景圖檢查'))) != 2: bad.append('預覽圖數量不對')
     if run()[0] != 4: bad.append('還沒選就不問了')   # 只看過提醒、沒選，不算處理過
     if run('--keep')[0] != 0 or run()[0] != 0: bad.append('選了維持原樣仍再問')
@@ -88,14 +88,15 @@ def ask_once():
     return bad
 
 
-def geometry():
-    """check_bg.py 的文字位置要和 ppt4g.js 實際建出來的一致。"""
+def geometry(moves=None):
+    """check_bg.py 的文字位置要和 ppt4g.js 實際建出來的一致。moves＝{(比例, 頁面): 調整後的位移}"""
+    moves = moves or {}
     from pptx import Presentation
     js = """const V=require(process.argv[2]+'/ppt4g.js');(async()=>{for(const a of ['16:9','4:3']){V.create({title:'t',aspect:a,theme:'海軍藍'});
 V.cover({title:['主標','副標'],author:'作者甲',date:'日期乙',sub:['小字丙']});V.outline(['項目一'],{illus:{file:process.argv[2]+'/assets/example/'+process.argv[4],alt:'大綱圖'}});V.section('章節','章節副標');
-V.page('內容標題','重點句',{notes:'這是測試頁。'.repeat(40)});V.closing({sub:'結尾副標'});V.closing({sub:'問答副標',qa:[{q:'問',a:'答'}]});await V.save(process.argv[3]+(a==='4:3'?'43':'16')+'.pptx');}})().catch(e=>{console.error(e);process.exit(1)});"""
+V.page('內容標題','重點句',{notes:'這是測試頁。'.repeat(40)});V.closing({sub:'結尾副標'});V.closing({sub:'問答副標',qa:[{q:'問',a:'答'}]});V.section('一、這是一個比較長會折成兩行的章節標題','兩行副標');await V.save(process.argv[3]+(a==='4:3'?'43':'16')+'.pptx');}})().catch(e=>{console.error(e);process.exit(1)});"""
     jf = os.path.join(TMP, 'g.js'); open(jf, 'w', encoding='utf-8').write(js); png = os.path.join(SK, 'assets', 'example', 'probe.png'); Image.new('RGB', (364, 392), 'white').save(png)
-    r = subprocess.run(['node', jf, SK, os.path.join(TMP, 'g'), 'probe.png'], capture_output=True, text=True, env={**os.environ, 'PPT4G_ALLOW_VIOLATIONS': '1'})
+    r = subprocess.run(['node', jf, SK, os.path.join(TMP, 'g'), 'probe.png'], capture_output=True, text=True, cwd=CWD, env={**os.environ, 'PPT4G_ALLOW_VIOLATIONS': '1'})
     if r.returncode: return ['建置失敗：' + r.stderr[-300:]]
     bad = []
     for a, k in (('16:9', '16'), ('4:3', '43')):
@@ -108,10 +109,12 @@ V.page('內容標題','重點句',{notes:'這是測試頁。'.repeat(40)});V.clo
                 ('content', '備忘稿小字'): shp(3, name='notes-line'), ('closing', '結尾文字（沒有問與答）'): shp(4, '謝謝聆聽'), ('closing', '副標（沒有問與答）'): shp(4, '結尾副標'), ('closing', '標題（有問與答）'): shp(5, '謝謝聆聽'), ('closing', '副標（有問與答）'): shp(5, '問答副標')}
         inside = {('cover', '標題'): shp(0, '主標'), ('outline', '標題'): shp(1, '大綱'), ('section', '標題'): shp(2, '章節'), ('content', '標題'): shp(3, '內容標題')}
         for role in C.ROLES:
-            for name, x, y, w, h, *_ in C.boxes(role, a):
+            for name, x, y, w, h, *_ in C.boxes(role, a, moves.get((a, role))):
                 key = (role, name); act = want.get(key) or inside.get(key)
                 if key in want and (not act or max(abs(p - q) for p, q in zip(act, (x, y, w, h))) > 0.06): bad.append(f'{a} {role} {name}：{(x, y, w, h)}，實際 {act}')
                 if key in inside and (not act or x < act[0] - .06 or y < act[1] - .06 or x + w > act[0] + act[2] + .06 or y + h > act[1] + act[3] + .06 or abs(y + h / 2 - act[1] - act[3] / 2) > .1): bad.append(f'{a} {role} {name} 不在標題版位正中：{(x, y, w, h)}，實際 {act}')
+        t2, d2 = shp(6, '一、'), shp(6, '兩行副標'); cx = 10 + moves.get((a, 'section'), {}).get('dx', 0); dy = moves.get((a, 'section'), {}).get('dy', 0)   # 折成兩行：標題左緣＝副標左緣，整塊仍以版位中心置中
+        if abs(t2[0] - d2[0]) > .06 or abs(t2[0] + t2[2] - cx - 6) > .06 or not cx - 6 < t2[0] < cx or abs(t2[1] - (shp(2, '章節')[1])) > .01 or abs(t2[1] + t2[3] / 2 - 4.9 - C.EXTRA[a] / 2 - dy) > .1: bad.append(f'{a} 兩行章節標題：{t2}，副標 {d2}')
         lead = shp(3, '重點句'); box = {b[0]: b for b in C.boxes('content', a)}['重點句']
         if not lead or abs(lead[1] - box[2]) > .06 or abs(lead[3] - box[4]) > .06: bad.append(f'{a} 重點句：{box}，實際 {lead}')
     return bad
@@ -126,9 +129,86 @@ def slides_of(name, js_root):
     with zipfile.ZipFile(out) as z: return r.stdout + r.stderr, {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.startswith(('ppt/slides/', 'ppt/slideLayouts/', 'ppt/media/'))}
 
 
-try:
+BLOCKED = {'cover': (10, 0, 10, 15), 'outline': (0, 0, 5, 15), 'section': (0, 0, 20, 6), 'closing': (0, 5, 20, 4)}   # 每種頁面一塊擋到文字、但別處放得下的圖案（結尾頁的圖案在中間）
+
+
+def put_blocked():
+    reset()
+    for d, a in ((D16, '16:9'), (D43, '4:3')):
+        for role, b in BLOCKED.items(): draw('block', *b, aspect=a).save(os.path.join(d, role + '.png'))
+
+
+def record(d=D16): return json.load(open(os.path.join(d, 'bg_layout.json'), encoding='utf-8'))['pages']
+
+
+def layouts():
+    """套用建議：兩種比例四種頁面都有建議、存得住、不出界、沒有遮擋、互不重疊，而且簡報真的照著放。"""
+    bad = []; put_blocked(); rc, out = run()
+    if rc != 4 or '套用建議的位置' not in out: return ['沒有提供建議：' + out[-300:]]
+    rc, out = run('--apply=all')
+    if rc: return ['套用失敗：' + out[-300:]]
+    if run()[0] != 0: bad.append('套用後仍再問')
+    moves = {}
+    for d, a in ((D16, '16:9'), (D43, '4:3')):
+        rec = record(d); H = 11.25 + C.EXTRA[a]
+        for role in BLOCKED:
+            if rec.get(role, {}).get('choice') != 'layout': bad.append(f'{a} {role} 沒有存下位置'); continue
+            mv = moves[a, role] = rec[role]['layout']; bx = [b for b in C.boxes(role, a, mv) if not b[0].endswith('（有問與答）')]
+            if any(b[1] < .45 or b[2] < .45 or b[1] + b[3] > 19.55 or b[2] + b[4] > H - .45 for b in bx): bad.append(f'{a} {role} 出界：{bx}')
+            if any(p[1] < q[1] + q[3] - .01 and q[1] < p[1] + p[3] - .01 and p[2] < q[2] + q[4] - .15 and q[2] < p[2] + p[4] - .15 for i, p in enumerate(bx) for q in bx[i + 1:]): bad.append(f'{a} {role} 互相重疊：{bx}')
+            if C.hits_of(C.measure(C.Page(os.path.join(d, role + '.png'), a), role, a, INK, mv), role, True): bad.append(f'{a} {role} 建議位置仍有遮擋')
+            if role != 'section' and any(r[2] for r in C.measure(C.Page(os.path.join(d, role + '.png'), a), role, a, INK, mv, .25) if not r[0].endswith('（有問與答）')): bad.append(f'{a} {role} 建議位置緊貼圖案')
+    return bad + geometry(moves)
+
+
+def stale():
+    """圖換了、數值不合理、選了維持原樣：位置都要回到原位。"""
+    bad = []; put_blocked(); run('--apply=all'); f = os.path.join(D16, 'bg_layout.json'); good = open(f, encoding='utf-8').read(); g43 = open(os.path.join(D43, 'bg_layout.json'), encoding='utf-8').read()
+    for n, fn in (('指紋不符', lambda p: p.update(sha256='0' * 64)), ('數值不合理', lambda p: p['layout'].update(dx=99)), ('缺數值', lambda p: p['layout'].pop('dx')), ('維持原樣', lambda p: p.update(choice='keep'))):
+        for d, src in ((D16, good), (D43, g43)):
+            j = json.loads(src); [fn(p) for p in j['pages'].values() if p['choice'] == 'layout']; json.dump(j, open(os.path.join(d, 'bg_layout.json'), 'w', encoding='utf-8'))
+        b = geometry()
+        if b: bad.append(f'{n}仍套用舊位置：{b[0]}')
+    return bad
+
+
+def by_hand():
+    """自己調整：先看、不存，滿意才存；不合理的數值擋下。"""
+    bad = []; reset(); draw('block', 10, 0, 10, 15).save(os.path.join(D16, 'cover.png')); base().save(os.path.join(D16, 'content.png'))
+    rc, out = run('--try=cover:dx=-8,w=8.5')
+    if rc or '沒有遮擋' not in out or '還沒存' not in out or os.path.exists(os.path.join(D16, 'bg_layout.json')) or run()[0] != 4: bad.append('試看時就存了，或結果不對：' + out)
+    rc, out = run('--try=cover:dx=-4')
+    if rc or '仍會被擋到' not in out: bad.append('仍有遮擋沒有說明')
+    for a in ('--try=cover:dx=-20', '--try=cover:w=5', '--try=content:dx=1', '--try=cover:dx=abc', '--try=cover:flip=1', '--try=cover:dx=nan', '--try=', '--apply=xx'):
+        if run(a)[0] != 1: bad.append(a + ' 沒有擋下')
+    shutil.rmtree(os.path.join(CWD, '背景圖檢查'), ignore_errors=True)
+    if run('--apply=cover:dx=-4')[0] or os.path.exists(os.path.join(CWD, '背景圖檢查')) or run()[0] or record()['cover']['layout']['dx'] != -4: bad.append('使用者接受仍有遮擋的位置，應該照存、不再問')
+    if run('--keep=cover')[0] or record()['cover']['choice'] != 'keep': bad.append('指定頁面改回維持原樣失敗')
+    return bad
+
+
+def lengths():
+    """封面變窄到 8.25 吋、大綱變窄到 6.8 吋：剛好放得下的不報，多一個字就擋下；沒調整過的不受影響。"""
+    bad = []; reset(); draw('block', 10, 0, 10, 15).save(os.path.join(D16, 'cover.png')); base().save(os.path.join(D16, 'content.png')); run('--apply=cover:dx=-8,w=8.25')
+    w = 8.25; js = "const V=require(process.argv[2]+'/ppt4g.js');const L=JSON.parse(process.argv[4]);(async()=>{V.create({title:'t'});V.cover({title:['主'.repeat(L[0]),'副'.repeat(L[1])],author:'甲'.repeat(L[2]),date:'乙'.repeat(L[3]),sub:['丙'.repeat(L[4])]});await V.save(process.argv[3]);})().catch(e=>{console.error(e);process.exit(1)});"
+    jf = os.path.join(TMP, 'l.js'); open(jf, 'w', encoding='utf-8').write(js); top = [C.most(w, 60), C.most(w, 48), C.most(w, 48), C.most(w, 48), 2 * C.most(w, 26)]; words = ['主標', '副標', '作者', '日期', '說明小字']
+    def said(L):
+        r = subprocess.run(['node', jf, SK, os.path.join(TMP, 'l.pptx'), json.dumps(L)], capture_output=True, text=True, cwd=CWD, env={**os.environ, 'PPT4G_ALLOW_VIOLATIONS': '1'}); o = r.stdout + r.stderr; return [x for x in words if f'封面{x}' in o]
+    if said([2, 2, 2, 2, 2]) or said(top): bad.append(f'放得下卻報錯：{said(top)}')
+    if said([n + 1 for n in top]) != words: bad.append(f'過長沒有全部擋下：{said([n + 1 for n in top])}')
+    run('--keep=cover')
+    if [x for x in said([9, 12, 13, 13, 40]) if x in words[2:]]: bad.append('沒調整過的封面多了新的限制')
+    return bad
+
+
+def reload():
+    global C
+    C = module()
+
+
+def part1():
     print('抓得到、不亂提醒'); b = detection(); check(not b, f'12 張有遮擋的圖都抓到，位置正確 {b or ""}'); b = false_alarms(); check(not b, f'12 張沒有遮擋的圖都不提醒 {b or ""}')
-    b = [f'{d}/{r}：{h}' for d, a in (('bg16b9', '16:9'), ('bg4b3', '4:3')) for r in C.ROLES for h in [[n for n, s, _ in C.measure(os.path.join(SK, 'assets', d, r + '.jpg'), r, a, INK)[0] if s > C.BAD_SHARE]] if h]
+    b = [f'{d}/{r}：{h}' for d, a in (('bg16b9', '16:9'), ('bg4b3', '4:3')) for r in C.ROLES for h in [[n for n, s, _ in C.measure(C.Page(os.path.join(SK, 'assets', d, r + '.jpg'), a), r, a, INK) if s > C.BAD_SHARE]] if h]
     check(not b, f'內附的 10 張圖都不提醒 {b or ""}')
     themes = json.load(open(os.path.join(SK, 'themes.json'), encoding='utf-8')); b = []
     for n, t in themes.items():   # 底色對這個配色的小字只有 2.9:1，一定要提醒
@@ -138,7 +218,7 @@ try:
 
     check('備忘稿小字' in hits(base(color=(215, 215, 215)), 'content') and '標題' not in hits(base(color=(215, 215, 215)), 'content'), '底色略深（215）：小字不夠清楚會提醒，大標題不會')
 
-    im = base(); ImageDraw.Draw(im).rectangle([864, 0, 1500, 1080], fill=(70, 60, 120)); p = os.path.join(TMP, 'half.png'); im.save(p); cells = next(r[2] for r in C.measure(p, 'cover', '16:9', INK)[0] if r[0] == '作者')
+    im = base(); ImageDraw.Draw(im).rectangle([864, 0, 1500, 1080], fill=(70, 60, 120)); p = os.path.join(TMP, 'half.png'); im.save(p); cells = next(r[2] for r in C.measure(C.Page(p, '16:9'), 'cover', '16:9', INK) if r[0] == '作者')
     check(cells and max(c[0] for c in cells) <= 1500 / 3, '圖案佔一半以上時，只標圖案，不標旁邊的空白')
 
     print('只問一次'); b = ask_once(); check(not b, f'一次問完、有說明、選了就不再問、改版不再問、換圖只問那一張 {b or ""}')
@@ -176,7 +256,35 @@ try:
     check(t1 < 9 and t2 < 1.5, '10 張圖的時間在目標的 3 倍內（完整測試同時跑很多程式，留餘裕）')
 
     print('故意弄壞，檢查必須失敗'); p = os.path.join(SK, 'scripts', 'check_bg.py'); good = open(p, encoding='utf-8').read()
-    for name, a, b, fn in (('指紋比對', "get('sha256') == sha", "get('sha256') != sha", ask_once), ('圖案門檻', 'BAD_SHARE = 0.05', 'BAD_SHARE = 0.99', detection), ('文字位置', "['作者', 9.0,", "['作者', 7.0,", geometry)):
-        open(p, 'w', encoding='utf-8').write(good.replace(a, b)); C = module(); check(a in good and bool(fn()), f'弄壞{name}：抓得到'); open(p, 'w', encoding='utf-8').write(good); C = module()
+    for name, a, b, fn in (('指紋比對', "get('sha256') == sha", "get('sha256') != sha", ask_once), ('圖案門檻', 'BAD_SHARE = 0.05', 'BAD_SHARE = 0.99', detection), ('文字位置', "['作者', x,", "['作者', x - 2,", geometry)):
+        open(p, 'w', encoding='utf-8').write(good.replace(a, b)); reload(); check(a in good and bool(fn()), f'弄壞{name}：抓得到'); open(p, 'w', encoding='utf-8').write(good); reload()
+
+
+def part2():
+    print('套用建議與自己調整'); b = layouts(); check(not b, f'建議位置：兩種比例、四種頁面都存得住、沒有遮擋、不出界、不重疊，簡報照著放 {b or ""}')
+    z3 = os.path.join(TMP, 'mv.zip'); i3 = os.path.join(TMP, 'i3'); os.makedirs(os.path.join(SK, '背景圖檢查'), exist_ok=True); base().save(os.path.join(SK, '背景圖檢查', 'x.jpg')); rc, out = run('--pack=' + z3); rc == 0 and zipfile.ZipFile(z3).extractall(i3); f3 = os.path.join(TMP, 'f3'); os.makedirs(f3)
+    check(rc == 0 and run(skill=os.path.join(i3, 'ppt4g'), cwd=f3)[0] == 0 and json.load(open(os.path.join(i3, 'ppt4g', 'assets', 'my_bg16b9', 'bg_layout.json'), encoding='utf-8'))['pages']['cover']['choice'] == 'layout', '調整過的位置會跟著新安裝檔走 ' + ('' if rc == 0 else out))
+    check(rc == 0 and not any('背景圖檢查' in n for n in zipfile.ZipFile(z3).namelist()), '預覽圖不會混進安裝檔'); shutil.rmtree(os.path.join(SK, '背景圖檢查'))
+    b = stale(); check(not b, f'換了圖、數值不合理、選維持原樣：都回到原位 {b or ""}'); b = by_hand(); check(not b, f'自己調整：先看再存，不合理的數值擋下 {b or ""}'); b = lengths(); check(not b, f'封面變窄後：放得下的不報，過長的擋下 {b or ""}')
+    put_blocked(); t = time.time(); run(); t0 = time.time() - t; print(f'       8 張都有遮擋並找建議：{t0:.2f} 秒'); check(t0 < 30, '找建議位置的時間合理')
+
+
+def part3():
+    print('故意弄壞位置套用，檢查必須失敗')
+    p = os.path.join(SK, 'ppt4g.js'); good = open(p, encoding='utf-8').read()
+    for name, a, b, fn in (('位置套用', '  BG_MOVE = readBgLayout(bg, aspect);\n', '', layouts), ('建置時的指紋比對', 'r && r.sha256 === sha', 'r', stale)):
+        open(p, 'w', encoding='utf-8').write(good.replace(a, b)); reset(); check(a in good and bool(fn()), f'弄壞{name}：抓得到'); open(p, 'w', encoding='utf-8').write(good)
+
+
+PARTS = {'1': part1, '2': part2, '3': part3}
+part = sys.argv[1] if len(sys.argv) > 1 else ''
+try:
+    if part: PARTS[part]()
+    else:   # 每段各有自己的暫存複本，同時跑不會互相影響
+        ps = [subprocess.Popen([sys.executable, os.path.abspath(__file__), k], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for k in PARTS]
+        for k, q in zip(PARTS, ps):
+            print(q.communicate()[0], end='')
+            if q.returncode: fails.append(f'第 {k} 段')
 finally: shutil.rmtree(TMP, ignore_errors=True)
-print('全部通過' if not fails else f'{len(fails)} 項未通過'); sys.exit(1 if fails else 0)
+if part: sys.exit(1 if fails else 0)
+print('全部通過' if not fails else '未通過：' + '、'.join(fails)); sys.exit(1 if fails else 0)

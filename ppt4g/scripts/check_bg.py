@@ -2,7 +2,10 @@
 """檢查使用者自己的背景圖（assets/my_bg16b9、my_bg4b3）有沒有擋到文字；同一組圖只需處理一次。只用 Pillow。
 用法（在技能資料夾執行）：
   python3 scripts/check_bg.py [--preview=資料夾]     叫出技能時跑：沒有自訂圖、或都處理過就說「不用處理」；有遮擋就產生預覽圖，並印出要對使用者說的話
-  python3 scripts/check_bg.py --keep                 使用者選「維持原樣」：記下目前這組圖，以後不再問
+  python3 scripts/check_bg.py --apply=all            使用者選「套用建議」：把能移動的頁面改到建議位置；也可指定頁面 --apply=cover,section
+  python3 scripts/check_bg.py --try=cover:dx=-8,dy=1 自己調整：從原本位置往左 8 吋、往下 1 吋，只產生預覽圖、不存；滿意後把 --try 換成 --apply
+                                                     封面另有 w=8.25–10.25（文字寬）；大綱另有 w=6–8.8（項目文字寬）與 flip=1（插圖換到左邊）；兩種比例都有圖時加 --aspect=4:3 指定
+  python3 scripts/check_bg.py --keep                 使用者選「維持原樣」：記下還沒處理的圖，以後不再問；也可指定頁面 --keep=content（調整過的頁面會回到原位）
   python3 scripts/check_bg.py --pack=新安裝檔.zip    把技能資料夾（含背景圖與紀錄）打包成新安裝檔，並解開確認不會再問
   python3 scripts/check_bg.py --build --aspect=16:9  建置時由 ppt4g.js 呼叫：前面漏了檢查才提醒，不產生預覽圖、不寫紀錄
 回傳值：0＝不用處理或已完成；4＝有新的遮擋，要請使用者決定；1＝失敗。
@@ -28,27 +31,40 @@ JUMP = 60          # 一格的顏色和這個位置的底色差這麼多＝有�
 BAD_SHARE = 0.05   # 有干擾的格子超過這個比例才提醒
 
 
-def boxes(role, aspect):
-    """[名稱, x, y, w, h（吋）, 文字顏色種類, 最低對比]。位置取自 ppt4g.js；標題取文字實際會佔的高度，不是整個版位。
+def boxes(role, aspect, mv=None):
+    """[名稱, x, y, w, h（吋）, 文字顏色種類, 最低對比]。位置取自 ppt4g.js；標題取文字實際會佔的高度，不是整個版位。mv＝調整後的位移。
     check_bg_overlap.py 會拿實際建出的簡報核對，改版面時這裡要一起改。"""
+    mv = mv or {}; dx, dy = mv.get('dx', 0.0), mv.get('dy', 0.0)
     e = EXTRA[aspect]; d = e / 2; lead = 0.4 if e else 0.0
     big, small = 3.0, 4.5   # 大字 3:1、小字 4.5:1（WCAG）
     if role == 'cover':
-        return [['標題', 9.0, 2.35 + d, 10.25, 2.2, 'title', big], ['作者', 9.0, 5.38 + d, 10.25, 0.88, 'core', big],
-                ['日期', 9.02, 6.3 + d, 8.39, 0.66, 'caption', big], ['說明小字', 9.02, 7.3 + d, 10.25, 1.1, 'caption', small]]
+        x, y, w = 9.0 + dx, d + dy, mv.get('w', 10.25)
+        return [['標題', x, 2.35 + y, w, 2.2, 'title', big], ['作者', x, 5.38 + y, w, 0.88, 'core', big],
+                ['日期', x + 0.02, 6.3 + y, min(8.39, w), 0.66, 'caption', big], ['說明小字', x + 0.02, 7.3 + y, w, 1.1, 'caption', small]]
     if role == 'outline':
-        return [['標題', 3.75, 1.35, 3.0, 1.25, 'title', big], ['項目文字', 4.4, 2.98 + d, 8.8, min(7.25, 6.62 + e - d), 'text', big],
-                ['插圖', 13.68, 3.84 + d, 3.64, 3.92, 'text', big]]
+        w = mv.get('w', 8.8); x = (7.87 if mv.get('flip') else 4.4) + dx; ix = (3.75 if mv.get('flip') else 13.68 - (8.8 - w)) + dx; y = 2.98 + d + dy
+        return [['標題', x - 0.65, 1.35 + dy, 3.0, 1.25, 'title', big], ['項目文字', x, y, w, min(7.25, 9.6 + e - y), 'text', big],
+                ['插圖', ix, 3.84 + d + dy, 3.64, 3.92, 'text', big]]
     if role == 'section':
-        return [['標題', 4.0, 3.7 + d, 12.0, 2.4, 'title', big], ['副標', 5.0, 6.0 + d, 10.0, 1.64, 'text', big]]
+        return [['標題', 4.0 + dx, 3.7 + d + dy, 12.0, 2.4, 'title', big], ['副標', 5.0 + dx, 6.0 + d + dy, 10.0, 1.64, 'text', big]]
     if role == 'content':
         top = 2.0 + lead
         return [['標題', 1.46, 0.4, 17.08, 1.0, 'title', big], ['重點句', 1.5, top, 17.0, 1.1, 'text', big],
                 ['內容區', 1.51, 3.35 + lead, 17.24, 6.25 + e - lead, 'text', big],
                 ['備忘稿小字', 1.51, 9.8 + e, 15.6, 1.35, 'caption', small], ['頁碼', 17.9, 10.2 + e, 1.1, 0.7, 'caption', big]]
-    # 結尾頁兩種版面都檢查：預設印問與答（卡片有底色，只看標題），不印時文字在中間
+    # 結尾頁兩種版面都檢查：預設印問與答（卡片幾乎佔滿頁寬，不能移動；卡片有底色，只看標題），不印時文字在中間、可以移動
     return [['標題（有問與答）', 6.0, 0.6, 8.0, 1.0, 'text', big], ['副標（有問與答）', 6.0, 1.55, 8.0, 0.8, 'core', big],
-            ['結尾文字（沒有問與答）', 7.0, 5.37 + d, 8.0, 0.99, 'text', big], ['副標（沒有問與答）', 7.0, 6.5 + d, 8.0, 0.8, 'core', big]]
+            ['結尾文字（沒有問與答）', 7.0 + dx, 5.37 + d + dy, 8.0, 0.99, 'text', big], ['副標（沒有問與答）', 7.0 + dx, 6.5 + d + dy, 8.0, 0.8, 'core', big]]
+
+
+WIDTHS = {'cover': (10.25, 9.25, 8.25), 'outline': (8.8, 7.8, 6.8)}   # 文字寬度的選項，第一個是原本的寬度
+NARROW = {'cover': 8.25, 'outline': 6.0}   # 自己調整時最窄可以到多少
+
+
+def movable(role, aspect):
+    """調整範圍 (dx 最小, dx 最大, dy 最小, dy 最大)：文字整組移動；封面和大綱可以變窄，變窄多少，往右就能多移多少（見 WIDTHS）。離頁緣至少約 0.5 吋。內容頁不能移動。"""
+    e = EXTRA[aspect]; d = e / 2
+    return {'cover': (-8.5, 0.25, -1.25 - d, 2.25 + d), 'outline': (-3.25, 2.0, -0.75, 0.5), 'section': (-3.5, 2.75, -3.0 - d, 2.5 + d), 'closing': (-6.5, 4.5, -4.75 - d, 3.25 + d)}.get(role)
 
 
 def lum(rgb):
@@ -71,21 +87,86 @@ def load(path):
     return im.convert('RGB')
 
 
-def measure(path, role, aspect, inks):
-    """回傳 (每個位置的 [名稱, 干擾比例, 有干擾的格子], 縮小後的圖)。"""
-    im = load(path).resize((20 * PX, round((11.25 + EXTRA[aspect]) * PX)), Image.BOX)   # 圖會被拉成整頁，照拉伸後的樣子量
+class Page:
+    """縮小後的整頁背景圖；量過的格子記起來，試很多位置時不用重算（候選位置都差 0.25 吋的倍數，剛好是一格）。"""
+    def __init__(self, path, aspect):   # 圖會被拉成整頁，照拉伸後的樣子量
+        self.im = load(path).resize((20 * PX, round((11.25 + EXTRA[aspect]) * PX)), Image.BOX); self.seen = {}
+
+    def cell(self, x0, y0, x1, y1):
+        """(格子, 平均色, 明暗變化, 亮度)"""
+        k = (x0, y0, x1, y1)
+        if k not in self.seen: st = ImageStat.Stat(self.im.crop(k)); self.seen[k] = (k, st.mean, max(st.stddev), lum(st.mean))
+        return self.seen[k]
+
+    def inside(self, x, y, w, h):
+        """把文字框切成小格"""
+        x0, y0, x1, y1 = (round(v * PX) for v in (x, y, x + w, y + h)); x1 = min(x1, self.im.width); y1 = min(y1, self.im.height)
+        return [self.cell(cx, cy, min(cx + CELL, x1), min(cy + CELL, y1)) for cy in range(y0, y1 - CELL // 2, CELL) for cx in range(x0, x1 - CELL // 2, CELL)]
+
+
+def measure(page, role, aspect, inks, mv=None, pad=0):
+    """每個位置的 [名稱, 干擾比例, 有干擾的格子]；pad＝四周多量幾吋"""
     out = []
-    for name, x, y, w, h, ink, need in boxes(role, aspect):
-        x0, y0, x1, y1 = (round(v * PX) for v in (x, y, x + w, y + h)); x1 = min(x1, im.width); y1 = min(y1, im.height)
-        bad = []; cells = []
-        for cy in range(y0, y1 - CELL // 2, CELL):
-            for cx in range(x0, x1 - CELL // 2, CELL):
-                box = (cx, cy, min(cx + CELL, x1), min(cy + CELL, y1)); st = ImageStat.Stat(im.crop(box)); cells.append((box, st.mean, max(st.stddev)))
+    for name, x, y, w, h, ink, need in boxes(role, aspect, mv):
+        cells = page.inside(x - pad, y - pad, w + 2 * pad, h + 2 * pad); bad = []
         base = [sorted(c[1][i] for c in cells)[len(cells) * 9 // 10] for i in range(3)]   # 取偏淺的一側當底色：圖案佔一半以上時，空白處才不會反被當成圖案
-        for box, mean, sd in cells:
-            if (lum(mean) + 0.05) / (inks[ink] + 0.05) < need or sd > NOISE or max(abs(mean[i] - base[i]) for i in range(3)) > JUMP: bad.append(box)
+        for box, mean, sd, lu in cells:
+            if (lu + 0.05) / (inks[ink] + 0.05) < need or sd > NOISE or max(abs(mean[i] - base[i]) for i in range(3)) > JUMP: bad.append(box)
         out.append([name, len(bad) / len(cells), bad])
-    return out, im
+    return out
+
+
+def hits_of(res, role=None, moved=False):
+    """有遮擋的位置；moved＝只看能移動的（結尾頁有問與答的標題不能移動）。"""
+    return [r for r in res if r[1] > BAD_SHARE and not (moved and '有問與答' in r[0] and '沒有' not in r[0])]
+
+
+def suggest(page, role, aspect, inks):
+    """找離原位最近、沒有遮擋的位置，優先和圖案保持 0.25 吋以上；找不到回傳 None。先用粗略的雜亂程度排序，再逐一仔細量。"""
+    lim = movable(role, aspect)
+    if not lim: return None
+    steps = lambda a, b, s: [round(a + i * s, 2) for i in range(int((b - a) / s + 1e-6) + 1)]
+    W, H = page.im.width // CELL, page.im.height // CELL; dark = max(inks.values())
+    acc = [[0] * (W + 1)]   # 累加表：任一矩形裡有幾格「有圖案或太深」
+    for j in range(H):
+        row = [0]
+        for i in range(W): c = page.cell(i * CELL, j * CELL, (i + 1) * CELL, (j + 1) * CELL); row.append(row[-1] + (c[2] > NOISE or (c[3] + 0.05) / (dark + 0.05) < 3))
+        acc.append([p + q for p, q in zip(acc[-1], row)])
+    def rough(mv):
+        n = 0
+        for name, x, y, w, h, *_ in boxes(role, aspect, mv):
+            if name.endswith('（有問與答）'): continue
+            x0, y0, x1, y1 = (max(0, min(m, round(v * PX / CELL))) for v, m in ((x, W), (y, H), (x + w, W), (y + h, H))); n += acc[y1][x1] - acc[y0][x1] - acc[y1][x0] + acc[y0][x0]
+        return n
+    cand = []
+    for flip, w in [(f, w) for f in ((False, True) if role == 'outline' else (False,)) for w in WIDTHS.get(role, (None,))]:
+        cut = WIDTHS[role][0] - w if w else 0   # 變窄後右邊多出來的空間也能用
+        for dx in steps(lim[0], lim[1] + cut, 0.25):
+            for dy in steps(lim[2], lim[3], 0.25):
+                mv = {'dx': dx, 'dy': dy, **({'w': w} if w else {}), **({'flip': flip} if role == 'outline' else {})}
+                cand.append((rough(mv), abs(dx) + abs(dy) + (3 if flip else 0) + cut * 3, dx, dy, mv))
+    cand.sort(key=lambda c: c[:4])
+    near = None
+    for _, _, _, _, mv in cand[:300]:
+        if hits_of(measure(page, role, aspect, inks, mv), role, True): continue
+        near = near or mv
+        if not any(r[2] for r in measure(page, role, aspect, inks, mv, 0.25) if not r[0].endswith('（有問與答）')): return mv
+    return near
+
+
+def most(w, pt): return int(w * 0.97 * 72 / pt)   # 一行最多幾個中文字，和 ppt4g.js 同一算法
+
+
+def say_move(role, mv):
+    """用白話說明怎麼移"""
+    t = [f"{'左' if mv['dx'] < 0 else '右'}移 {abs(mv['dx']):g} 吋"] if mv['dx'] else []
+    if mv['dy']: t.append(f"{'上' if mv['dy'] < 0 else '下'}移 {abs(mv['dy']):g} 吋")
+    if mv.get('flip'): t.append('插圖換到左邊')
+    w, full = mv.get('w'), WIDTHS.get(role, (0,))[0]
+    if w and w < full:
+        t.append(f'文字範圍變窄，每項最多約 {2 * most(w, 44)} 個字（原本約 {2 * most(full, 44)} 個）' if role == 'outline' else
+                 f'文字範圍變窄，主標最多約 {most(w, 60)} 個字（原本約 {most(full, 60)} 個）、副標約 {most(w, 48)} 個（原本約 {most(full, 48)} 個），作者和日期各約 {most(w, 48)} 個字')
+    return '、'.join(t) or '位置不變'
 
 
 def folder(aspect): return os.path.join(ROOT, 'assets', FOLDERS[aspect])
@@ -111,7 +192,7 @@ def read_pages(path):
     """紀錄檔損壞、格式不對都當作沒檢查過。"""
     try:
         pages = json.load(open(path, encoding='utf-8'))['pages']
-        return {r: p for r, p in pages.items() if r in ROLES and isinstance(p, dict) and isinstance(p.get('sha256'), str) and p.get('choice') in ('clear', 'keep')}
+        return {r: p for r, p in pages.items() if r in ROLES and isinstance(p, dict) and isinstance(p.get('sha256'), str) and p.get('choice') in ('clear', 'keep', 'layout')}
     except (OSError, ValueError, KeyError, TypeError, AttributeError): return {}
 
 
@@ -127,28 +208,35 @@ def write_record(aspect, new):
         tmp = path + '.tmp'
         try:
             with open(tmp, 'w', encoding='utf-8') as f: json.dump({'version': 1, 'aspect': aspect, 'pages': pages}, f, ensure_ascii=False, indent=1)
-            os.replace(tmp, path); return path
+            os.replace(tmp, path)
+            if path != work_record(aspect) and os.path.exists(work_record(aspect)): shutil.copyfile(path, work_record(aspect))   # 讀取時以工作目錄的為準，舊的也要更新
+            return path
         except OSError:
             try: os.remove(tmp)
             except OSError: pass
     return None
 
 
-def scan(aspects):
-    """回傳 (有沒有自訂圖, 沒遮擋的新圖, 有遮擋的頁, 讀不出來的檔案)。處理過的圖只比對指紋，不分析。"""
+def scan(aspects, only=None, advise=False):
+    """回傳 (有沒有自訂圖, 沒遮擋的新圖, 有遮擋的頁, 讀不出來的檔案)。處理過的圖只比對指紋，不分析。
+    only＝指定頁面（處理過的也重新量）；advise＝順便找建議位置。"""
     has = False; clear = {}; found = []; broken = []; inks = None
     for a in aspects:
         for role, f in pick(a).items():
             has = True; path = os.path.join(folder(a), f)
+            if only and role not in only: continue
             try:
                 with open(path, 'rb') as fh: sha = hashlib.sha256(fh.read()).hexdigest()
-                if handled(a, role, sha): continue
-                inks = inks or ink_lum(); res, im = measure(path, role, a, inks)
+                if not only and handled(a, role, sha): continue
+                inks = inks or ink_lum(); page = Page(path, a); res = measure(page, role, a, inks)
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                 if (a, f) not in broken: broken.append((a, f))
                 continue
-            hit = [r for r in res if r[1] > BAD_SHARE]
-            if hit: found.append({'aspect': a, 'role': role, 'file': f, 'sha256': sha, 'hits': hit, 'im': im})
+            hit = hits_of(res)
+            if hit or only:
+                it = {'aspect': a, 'role': role, 'file': f, 'sha256': sha, 'hits': hit, 'page': page, 'inks': inks, 'move': None}
+                if advise and hits_of(res, role, True): it['move'] = suggest(page, role, a, inks)
+                found.append(it)
             else: clear.setdefault(a, {})[role] = {'file': f, 'sha256': sha, 'choice': 'clear'}
     return has, clear, found, broken
 
@@ -164,49 +252,90 @@ def font(size):
     return None   # 沒有中文字型：只標編號，名稱看文字說明
 
 
-def preview(item, out):
-    """整頁背景圖＋每個文字位置的框：紅框＝被擋到（紅點是有圖案或顏色太深的地方），灰框＝沒問題。"""
-    k = 2; im = item['im'].resize((item['im'].width * k, item['im'].height * k), Image.BICUBIC).convert('RGBA')
-    layer = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(layer); hits = {h[0]: h[2] for h in item['hits']}; ft = font(26)
-    for cells in hits.values():
-        for c in cells: d.rectangle([v * k for v in c], fill=(214, 30, 30, 90))
-    for i, (name, x, y, w, h, *_rest) in enumerate(boxes(item['role'], item['aspect']), 1):
-        bad = name in hits; col = (200, 16, 16, 255) if bad else (120, 120, 130, 255); s = PX * k
-        d.rectangle([x * s, y * s, min((x + w) * s, im.width - 2), (y + h) * s], outline=col, width=5 if bad else 2)
-        label = f'{i} {name}' if ft else str(i)
-        tw = d.textlength(label, font=ft) if ft else 12
-        d.rectangle([x * s, y * s, x * s + tw + 14, y * s + (36 if ft else 16)], fill=col); d.text((x * s + 7, y * s + 1), label, fill='white', font=ft)
-    Image.alpha_composite(im, layer).convert('RGB').save(out, quality=88)
+SAMPLE = {   # 預覽圖上的示範文字：名稱 → [(文字, 字級)…]
+    'cover': {'標題': [('這裡是簡報主標題', 72), ('這裡是副標題', 56)], '作者': [('作者姓名', 48)], '日期': [('2026 年 1 月', 48)], '說明小字': [('這裡是補充說明的小字', 26)]},
+    'outline': {'標題': [('大綱', 72)], '項目文字': [('一、第一章的標題', 56), ('二、第二章的標題', 56), ('三、第三章的標題', 56)]},
+    'section': {'標題': [('一、這裡是章節標題', 72)], '副標': [('這裡是章節副標', 48)]},
+    'content': {'標題': [('這裡是內容頁的標題', 60)], '重點句': [('這裡是這一頁的重點句', 48)], '備忘稿小字': [('這裡是印在頁面下方的講者備忘稿小字。' * 3, 16)], '頁碼': [('5', 28)]},
+    'closing': {'標題（有問與答）': [('謝謝聆聽', 60)], '副標（有問與答）': [('結尾副標', 40)], '結尾文字（沒有問與答）': [('謝謝聆聽', 60)], '副標（沒有問與答）': [('結尾副標', 40)]}}
+LEFT = {'cover': 1, 'outline': 1}   # 文字靠左的頁面，其他置中
 
 
-def where(found, many):
-    L = []
-    for it in found:
-        L.append(f"- {it['aspect'] + ' ' if many else ''}{NAMES[it['role']]}（{it['file']}）：{'、'.join(h[0] for h in it['hits'])}")
-    return '\n'.join(L)
+def render(item, mv, title, ok):
+    """一張頁面示意圖：背景圖＋示範文字；被擋到的位置加紅框。"""
+    s = 48; role, a = item['role'], item['aspect']; im = item['page'].im.resize((20 * s, round((11.25 + EXTRA[a]) * s)), Image.BICUBIC).convert('RGBA')
+    res = measure(item['page'], role, a, item['inks'], mv); hits = {h[0]: h[2] for h in hits_of(res)}; head = 56
+    # 結尾頁兩種版面只畫一種：能移動的有遮擋、或正在看調整結果，就畫沒有問與答的
+    qa = role == 'closing' and mv is None and not any('沒有' in n for n in hits)
+    show = [b for b in boxes(role, a, mv) if role != 'closing' or (b[0].endswith('（有問與答）') == qa)]
+    layer = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(layer)
+    if qa:
+        for i in range(3): d.rectangle([1.51 * s, (2.55 + i * 2.05) * s, 18.75 * s, (4.35 + i * 2.05) * s], fill=(225, 225, 235, 255))
+    for name, x, y, w, h, *_ in show:
+        if name in hits:
+            for c in hits[name]: d.rectangle([v * s / PX for v in c], fill=(214, 30, 30, 70))
+        if name in ('插圖', '內容區'): d.rectangle([x * s, y * s, (x + w) * s, (y + h) * s], fill=(255, 255, 255, 110), outline=(120, 120, 130, 255), width=2)
+        rows = SAMPLE[role].get(name) or [(f'（{name}）', 32)]; fts = [(t, font(round(pt * s / 72)), pt) for t, pt in rows]
+        if all(f for _, f, _ in fts):
+            hh = [pt * 1.35 * s / 72 for _, _, pt in fts]; ty = y * s if name in ('項目文字', '備忘稿小字', '說明小字') else (y + h / 2) * s - sum(hh) / 2
+            for (t, f, pt), dh in zip(fts, hh):
+                tx = x * s if role in LEFT and name != '插圖' or name == '備忘稿小字' else (x + w / 2) * s - d.textlength(t, font=f) / 2
+                d.text((tx, ty), t, font=f, fill=(35, 30, 50, 255)); ty += dh
+        if name in hits or not fts[0][1]: d.rectangle([x * s, y * s, min((x + w) * s, im.width - 3), (y + h) * s], outline=(206, 16, 16, 255) if name in hits else (120, 120, 130, 255), width=5)
+    im = Image.alpha_composite(im, layer).convert('RGB'); out = Image.new('RGB', (im.width, im.height + head), 'white'); out.paste(im, (0, head)); ft = font(30)
+    if ft: ImageDraw.Draw(out).text((14, 6), title, font=ft, fill=(20, 110, 60) if ok else (190, 16, 16))
+    return out
+
+
+def preview(item, out, mv=None):
+    """左（現在）右（建議或試著調整的位置）並排；沒有可移動的位置就只有一張。"""
+    parts = [render(item, None, '現在：紅框裡的字會被圖案擋到' if item['hits'] else '原本的位置', not item['hits'])]
+    if mv:
+        left = hits_of(measure(item['page'], item['role'], item['aspect'], item['inks'], mv), item['role'], True)
+        parts.append(render(item, mv, '調整後：仍有字會被擋到' if left else '調整後：移到沒有圖案的地方', not left))
+    w = sum(p.width for p in parts) + 24 * (len(parts) - 1); sheet = Image.new('RGB', (w, parts[0].height), 'white'); x = 0
+    for p in parts: sheet.paste(p, (x, 0)); x += p.width + 24
+    sheet.save(out, quality=88)
+
+
+def label(it, many): return (it['aspect'] + ' ' if many else '') + NAMES[it['role']]
+
+
+def out_dir(opts):
+    d = opts.get('preview') or os.path.join(os.getcwd(), '背景圖檢查'); os.makedirs(d, exist_ok=True); return d
+
+
+def shot(it, opts, mv):
+    p = os.path.join(out_dir(opts), f"{FOLDERS[it['aspect']][5:]}_{it['role']}.jpg"); preview(it, p, mv); return p
 
 
 def cmd_check(opts):
-    has, clear, found, broken = scan(list(FOLDERS))
+    has, clear, found, broken = scan(list(FOLDERS), advise=True)
     if not has: print('沒有使用者自己的背景圖，不用處理。'); return 0
     for a, p in clear.items(): write_record(a, p)
     for a, f in broken: print(f'注意：{a} 的 {f} 讀不出來，沒有檢查；請換一個檔案。')
     if not found: print('背景圖不用處理：沒有新的遮擋。直接照平常的開場進行，不必向使用者提起。'); return 0
-    out = opts.get('preview') or os.path.join(os.getcwd(), '背景圖檢查'); os.makedirs(out, exist_ok=True); files = []
-    for it in found:
-        p = os.path.join(out, f"{FOLDERS[it['aspect']][5:]}_{it['role']}.jpg"); preview(it, p); files.append(p)
+    many = len({i['aspect'] for i in found}) > 1; files = [shot(it, opts, it['move']) for it in found]
+    can = [it for it in found if it['role'] != 'content' and hits_of(it['hits'], it['role'], True)]; good = [it for it in can if it['move']]; fixed = [it for it in found if it not in can]
     print('背景圖有新的遮擋。把預覽圖交給使用者，照下面這段話說，等他選好再往下做（他說「直接做」或沒有人能回覆時：不等、不記錄，交付時再說）：\n')
-    print('---\n我發現你換了新的背景圖，有些圖案會擋到文字。位置標在預覽圖上，紅框就是被擋到的地方：\n')
-    print(where(found, len({i['aspect'] for i in found}) > 1))
-    print('\n**這組圖只需要確認一次。** 選好並存好以後，只有換了新的圖才會再問。如果要重新安裝一次才存得住，我會把新的安裝檔給你。\n\n你想怎麼處理？\n1. 換圖：給我新的圖，我會幫你換上\n2. 維持原樣：照現在的樣子使用\n---\n')
-    print('預覽圖：\n' + '\n'.join(files))
+    print('---\n我發現你換了新的背景圖，有些圖案會擋到文字。預覽圖上紅框裡的字，就是會被擋到的地方：\n')
+    for it in found: print(f"- {label(it, many)}（{it['file']}）：{'、'.join(h[0] for h in it['hits'])}" + (f"。建議{say_move(it['role'], it['move'])}" if it['move'] else ''))
+    print('\n**這是第一次使用這組圖才需要的步驟，做一次就好。** 選好並存好以後，只有換了新的圖才會再問。如果要重新安裝一次才存得住，我會把新的安裝檔給你。\n\n你想怎麼處理？')
+    opt = []
+    if good: opt.append(f"套用建議的位置（最省事）：{'、'.join(label(i, many) for i in good)}，調整後的樣子在預覽圖右邊")
+    if can: opt.append(f"自己調整：{'、'.join(label(i, many) for i in can)}，用說的就好，例如「標題往左一點」，我調好先給你看")
+    opt += ['換圖：給我新的圖，我會幫你換上', '維持原樣：照現在的樣子使用']
+    print('\n'.join(f'{i}. {t}' for i, t in enumerate(opt, 1)))
+    if can and fixed: print(f"\n{'、'.join(label(i, many) for i in fixed)}的文字不能移動，只能換圖或維持原樣。")
+    none = [i for i in can if not i['move']]
+    if none: print(f"\n{'、'.join(label(i, many) for i in none)}找不到完全沒有圖案的位置，所以沒有建議；可以自己調整、換圖或維持原樣。")
+    if any(i['role'] == 'closing' and i['move'] and len(hits_of(i['hits'])) > len(hits_of(i['hits'], 'closing', True)) for i in found): print('\n結尾頁有印問與答時文字不能移動，建議的位置只用在沒有印問與答的時候。')
+    print('---\n\n預覽圖：\n' + '\n'.join(files))
     return 4
 
 
-def cmd_keep():
-    _, clear, found, _ = scan(list(FOLDERS)); new = clear
-    for it in found: new.setdefault(it['aspect'], {})[it['role']] = {'file': it['file'], 'sha256': it['sha256'], 'choice': 'keep', 'blocked': [h[0] for h in it['hits']]}
-    if not new: print('沒有需要記錄的背景圖。'); return 0
+def save(new):
+    """new＝{比例: {頁面: 紀錄}}"""
     for a, p in new.items():
         path = write_record(a, p)
         if not path: print(f'失敗：{a} 的選擇存不下來（技能資料夾和工作目錄都不能寫入）。'); return 1
@@ -215,10 +344,72 @@ def cmd_keep():
     return 0
 
 
+def entry(it, choice, mv=None):
+    return {'file': it['file'], 'sha256': it['sha256'], 'choice': choice, **({'layout': mv} if mv else {}), 'blocked': [h[0] for h in it['hits']]}
+
+
+def roles_of(text):
+    """'all' 或空白＝None（還沒處理的全部）；否則是頁面清單，有不認得的就回傳 False"""
+    if text in ('', 'all'): return None
+    rs = text.split(','); return rs if all(r in ROLES for r in rs) else False
+
+
+def aspects_of(opts): return [opts['aspect']] if 'aspect' in opts else list(FOLDERS)
+
+
+def cmd_keep(opts):
+    only = roles_of(opts['keep'])
+    if only is False: print(f"失敗：頁面只能是 {'、'.join(ROLES)}。"); return 1
+    _, clear, found, _ = scan(aspects_of(opts), only); new = clear
+    for it in found: new.setdefault(it['aspect'], {})[it['role']] = entry(it, 'keep')
+    if not new: print('沒有需要記錄的背景圖。'); return 0
+    return save(new)
+
+
+def cmd_apply(opts):
+    """套用建議位置"""
+    only = roles_of(opts['apply'])
+    if only is False: print(f"失敗：頁面只能是 {'、'.join(ROLES)}。"); return 1
+    _, clear, found, _ = scan(aspects_of(opts), only, advise=True); new = {}; done = []; rest = []
+    for it in found:
+        if it['move']: new.setdefault(it['aspect'], {})[it['role']] = entry(it, 'layout', it['move']); done.append(it)
+        elif it['hits']: rest.append(it)
+    if not done: print('沒有可以套用的建議位置。請使用者選自己調整、換圖或維持原樣。'); return 1
+    for a, p in clear.items(): new.setdefault(a, {}).update(p)
+    if save(new): return 1
+    for it in done: print(f"已套用 {it['aspect']} {NAMES[it['role']]}：{say_move(it['role'], it['move'])}")
+    if rest: print(f"還沒處理：{'、'.join(it['aspect'] + ' ' + NAMES[it['role']] for it in rest)}。請使用者選換圖或維持原樣；選維持原樣就執行 --keep。")
+    return 0
+
+
+def cmd_adjust(opts, store):
+    """--try／--apply 帶數值：從原本位置移動，產生預覽圖；store＝同時存起來"""
+    role, _, vals = opts['apply' if store else 'try'].partition(':'); has = [a for a in aspects_of(opts) if role in pick(a)]
+    if role not in ROLES or not has: print('失敗：沒有這一頁的自訂背景圖。' if role in ROLES else f"失敗：頁面只能是 {'、'.join(ROLES)}。"); return 1
+    if len(has) > 1: print('失敗：兩種比例都有圖，請加 --aspect=16:9 或 --aspect=4:3。'); return 1
+    a = has[0]; lim = movable(role, a)
+    if not lim: print('失敗：內容頁的文字不能移動，請換圖或維持原樣。'); return 1
+    try: v = {k: float(x) for k, x in (p.split('=', 1) for p in vals.split(',') if p)}
+    except ValueError: v = {'?': 0}
+    mv = {'dx': v.get('dx', 0.0), 'dy': v.get('dy', 0.0)}; xmax = lim[1]
+    full = WIDTHS.get(role, (0,))[0]; names = {'dx', 'dy'} | ({'w'} if full else set()) | ({'flip'} if role == 'outline' else set())
+    if full: mv['w'] = v.get('w', full); xmax += full - mv['w']
+    if role == 'outline': mv['flip'] = bool(v.get('flip'))
+    if set(v) - names or full and not NARROW[role] <= mv['w'] <= full or not lim[0] <= mv['dx'] <= xmax or not lim[2] <= mv['dy'] <= lim[3]:
+        print(f'失敗：{NAMES[role]}可以用的數值是 dx {lim[0]:g} 到 {xmax:g}、dy {lim[2]:g} 到 {lim[3]:g}（吋，從原本位置算；負數＝往左、往上）' + (f'、w {NARROW[role]:g} 到 {full:g}' if full else '') + ('、flip 0 或 1' if role == 'outline' else '') + '。'); return 1
+    _, _, found, _ = scan([a], [role])
+    if not found: print('失敗：這張圖讀不出來。'); return 1
+    it = found[0]; left = hits_of(measure(it['page'], role, a, it['inks'], mv), role, True)
+    print(f"{NAMES[role]}：{say_move(role, mv)}。" + (f"仍會被擋到：{'、'.join(h[0] for h in left)}；請告訴使用者，由他決定要不要接受。" if left else '沒有遮擋。'))
+    if not store or opts.get('preview'): print('預覽圖：' + shot(it, opts, mv))
+    if not store: print('（還沒存。使用者滿意後，把 --try 換成 --apply 再執行一次。）'); return 0
+    return save({a: {role: entry(it, 'layout', mv)}})
+
+
 def cmd_pack(out):
     out = os.path.abspath(out); files = []
     for d, ds, fs in os.walk(ROOT):
-        ds[:] = sorted(x for x in ds if x != '__pycache__' and not x.startswith('.') and not (d == ROOT and x == 'maintaining'))
+        ds[:] = sorted(x for x in ds if x != '__pycache__' and not x.startswith('.') and not (d == ROOT and x in ('maintaining', '背景圖檢查')))   # 預覽圖資料夾也不打包
         files += [os.path.join(d, f) for f in sorted(fs) if not f.startswith('.') and not f.endswith(('.pyc', '.zip', '.pptx', '.tmp'))]
     records = {os.path.join(folder(a), RECORD): {**read_pages(os.path.join(folder(a), RECORD)), **read_pages(work_record(a))} for a in FOLDERS}
     files = [f for f in files if f not in records]
@@ -235,7 +426,7 @@ def cmd_pack(out):
         with zipfile.ZipFile(z) as zf: zf.extractall(os.path.join(tmp, 'x'))
         cwd = os.path.join(tmp, 'cwd'); os.makedirs(cwd)   # 換到空的工作目錄，確認靠的是安裝檔裡的紀錄
         r = subprocess.run([sys.executable, os.path.join(tmp, 'x', 'ppt4g', 'scripts', 'check_bg.py')], cwd=cwd, capture_output=True, text=True, encoding='utf-8', env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
-        if r.returncode: print('失敗：新安裝檔裡還有沒處理的背景圖，沒有產生檔案。先請使用者選好，再用 --keep 記錄。'); return 1
+        if r.returncode: print('失敗：新安裝檔裡還有沒處理的背景圖，沒有產生檔案。先請使用者選好，再用 --apply 或 --keep 記錄。'); return 1
         shutil.copyfile(z, out)
     except OSError as e: print(f'失敗：無法打包（{e}）'); return 1
     finally: shutil.rmtree(tmp, ignore_errors=True)
@@ -250,10 +441,12 @@ def cmd_build(aspect):
 
 def main():
     opts = dict((a.lstrip('-').split('=', 1) + [''])[:2] for a in sys.argv[1:])
-    unknown = set(opts) - {'preview', 'keep', 'pack', 'build', 'aspect'}
-    if unknown or ('pack' in opts and not opts['pack']) or opts.get('aspect', '16:9') not in FOLDERS: print(__doc__); return 1
+    unknown = set(opts) - {'preview', 'keep', 'apply', 'try', 'pack', 'build', 'aspect'}
+    if 'try' in opts and not opts['try'] or unknown or ('pack' in opts and not opts['pack']) or opts.get('aspect', '16:9') not in FOLDERS: print(__doc__); return 1
     if 'build' in opts: return cmd_build(opts.get('aspect', '16:9'))
-    if 'keep' in opts: return cmd_keep()
+    if 'try' in opts: return cmd_adjust(opts, False)
+    if 'apply' in opts: return cmd_adjust(opts, True) if ':' in opts['apply'] else cmd_apply(opts)
+    if 'keep' in opts: return cmd_keep(opts)
     if 'pack' in opts: return cmd_pack(opts['pack'])
     return cmd_check(opts)
 
