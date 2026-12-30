@@ -401,11 +401,11 @@ def cmd_check(opts):
     print('\n**這是第一次使用這組圖才需要的步驟，做一次就好。** 以後只有換了新的圖才會再問。你選好後，我會告訴你有沒有存好；如果需要重新安裝才存得住，我會給你安裝檔。\n\n你想怎麼處理？')
     opt = []
     if good: opt.append(f"**套用建議**（最省事）：{names(good)}，調整後的樣子在預覽圖右邊" + ('。結尾頁會拿掉問與答，保留「謝謝聆聽」' if hide else ''))
-    if hide: opt.append('**結尾頁什麼字都不放**，只留背景圖：圖上已經有「感謝聆聽」之類的字時選這個，才不會重複' + ('。可以和 1 一起選' if good else ''))
+    if hide: opt.append('**結尾頁什麼字都不放**，只留背景圖：圖上已經有「感謝聆聽」之類的字時選這個，才不會重複' + ('。可以和 1 一起選：其他頁照 1，結尾頁照 2' if any(i['role'] != 'closing' for i in good) else ''))
     if can: opt.append(f"**自己調整**：{names(can)}，用說的就好，例如「標題往左一點」，我調好先給你看")
     opt += ['**換圖**：給我新的圖，我會幫你換上', '**維持原樣**：不調整，字或卡片還是會和圖案重疊']
     print('\n'.join(f'{i}. {t}' for i, t in enumerate(opt, 1)))
-    print('\n回數字就好' + ('，例如「1」或「1 和 2」' if good and hide else '，例如「1」') + '；每一頁也可以選不同的做法。')
+    print('\n回數字就好' + ('，例如「1」或「1 和 2」' if hide and any(i['role'] != 'closing' for i in good) else '，例如「1」') + '；每一頁也可以選不同的做法。')
     if can and fixed: print(f"\n{names(fixed)}的字不能移動，只能換圖或維持原樣。")
     none = [i for i in can if not i['move']]
     if none: print(f"\n{'、'.join(NAMES[i['role']] + ('（' + i['aspect'] + '）' if any(j['role'] == i['role'] and j['move'] for j in found) else '') for i in none if i is next(j for j in none if j['role'] == i['role']))}找不到完全沒有圖案的位置，所以沒有建議移到哪裡；可以自己調整、換圖或維持原樣。")
