@@ -14,7 +14,7 @@
 只比對圖片內容的指紋（SHA-256）：圖沒換就不再問，檢查標準改版也一樣。"""
 import hashlib, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 try:
-    from PIL import Image, ImageDraw, ImageFont, ImageStat
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageStat
 except ImportError:
     print('無法檢查背景圖：缺少 Pillow。背景圖照用，請在縮圖總表確認字看得清楚。'); sys.exit(1)
 
@@ -30,6 +30,11 @@ CELL = 8           # 每格 0.25 吋
 NOISE = 8.0        # 一格裡的明暗（或顏色）標準差超過這個值＝有圖案（0–255）
 JUMP = 60          # 一格的顏色和這個位置的底色差這麼多＝有色塊（0–255；淺漸層不會超過）
 BAD_SHARE = 0.05   # 有干擾的格子超過這個比例才提醒
+NOTE = '備忘稿小字'
+NOTE_H = 1.42      # 小字最多 5 行（300 字）實際會用到的高度，比文字框高一點
+NOTE_GAP = (0.25, 0.1)   # 小字和頁尾的標誌、文字至少要留的距離（左右, 上下；吋）
+EDGE = 12          # 找頁尾的標誌、文字時，相鄰像素的明暗差到這麼多才算交界（公司名稱常是很淡的灰色）
+NOTE_RIGHT = 17.5  # 小字右緣最多到這裡，才不會碰到頁碼
 
 
 def boxes(role, aspect, mv=None):
@@ -49,23 +54,23 @@ def boxes(role, aspect, mv=None):
     if role == 'section':
         return [['標題', 4.0 + dx, 3.7 + d + dy, 12.0, 2.4, 'title', big], ['副標', 5.0 + dx, 6.0 + d + dy, 10.0, 1.64, 'text', big]]
     if role == 'content':
-        top = 2.0 + lead
+        top = 2.0 + lead   # 只有備忘稿小字能移動；往上移多少，內容區就矮多少
         return [['標題', 1.46, 0.4, 17.08, 1.0, 'title', big], ['重點句', 1.5, top, 17.0, 1.1, 'text', big],
-                ['內容區', 1.51, 3.35 + lead, 17.24, 6.25 + e - lead, 'text', big],
-                ['備忘稿小字', 1.51, 9.8 + e, 15.6, 1.35, 'caption', small], ['頁碼', 17.9, 10.2 + e, 1.1, 0.7, 'caption', big]]
+                ['內容區', 1.51, 3.35 + lead, 17.24, 6.25 + e - lead + dy, 'text', big],
+                [NOTE, 1.51 + dx, 9.8 + e + dy, mv.get('w', 15.6), 1.35, 'caption', small], ['頁碼', 17.9, 10.2 + e, 1.1, 0.7, 'caption', big]]
     # 結尾頁兩種版面都檢查：預設印問與答（卡片幾乎佔滿頁寬，不能移動；卡片有底色，只看標題），不印時文字在中間、可以移動
     return [['標題（有問與答）', 6.0, 0.6, 8.0, 1.0, 'text', big], ['副標（有問與答）', 6.0, 1.55, 8.0, 0.8, 'core', big],
             ['結尾文字（沒有問與答）', 7.0 + dx, 5.37 + d + dy, 8.0, 0.99, 'text', big], ['副標（沒有問與答）', 7.0 + dx, 6.5 + d + dy, 8.0, 0.8, 'core', big]]
 
 
-WIDTHS = {'cover': (10.25, 9.25, 8.25), 'outline': (8.8, 7.8, 6.8)}   # 文字寬度的選項，第一個是原本的寬度
-NARROW = {'cover': 8.25, 'outline': 6.0}   # 自己調整時最窄可以到多少
+WIDTHS = {'cover': (10.25, 9.25, 8.25), 'outline': (8.8, 7.8, 6.8), 'content': (15.6, 15.0, 14.5)}   # 文字寬度的選項，第一個是原本的寬度
+NARROW = {'cover': 8.25, 'outline': 6.0, 'content': 14.5}   # 自己調整時最窄可以到多少
 
 
 def movable(role, aspect):
-    """調整範圍 (dx 最小, dx 最大, dy 最小, dy 最大)：文字整組移動；封面和大綱可以變窄，變窄多少，往右就能多移多少（見 WIDTHS）。離頁緣至少約 0.5 吋。內容頁不能移動。"""
+    """調整範圍 (dx 最小, dx 最大, dy 最小, dy 最大)：文字整組移動；封面和大綱可以變窄，變窄多少，往右就能多移多少（見 WIDTHS）。離頁緣至少約 0.5 吋。內容頁只有備忘稿小字能移動，數值要和 ppt4g.js 的 readBgLayout 一致。"""
     e = EXTRA[aspect]; d = e / 2
-    return {'cover': (-8.5, 0.25, -1.25 - d, 2.25 + d), 'outline': (-3.25, 2.0, -0.75, 0.5), 'section': (-3.5, 2.75, -3.0 - d, 2.5 + d), 'closing': (-6.5, 4.5, -4.75 - d, 3.25 + d)}.get(role)
+    return {'cover': (-8.5, 0.25, -1.25 - d, 2.25 + d), 'outline': (-3.25, 2.0, -0.75, 0.5), 'section': (-3.5, 2.75, -3.0 - d, 2.5 + d), 'closing': (-6.5, 4.5, -4.75 - d, 3.25 + d), 'content': (0.0, NOTE_RIGHT - 1.51 - 15.6, -1.0, 0.0)}.get(role)
 
 
 def lum(rgb):
@@ -91,7 +96,7 @@ def load(path):
 class Page:
     """縮小後的整頁背景圖；量過的格子記起來，試很多位置時不用重算（候選位置都差 0.25 吋的倍數，剛好是一格）。"""
     def __init__(self, path, aspect):   # 圖會被拉成整頁，照拉伸後的樣子量
-        self.im = load(path).resize((20 * PX, round((11.25 + EXTRA[aspect]) * PX)), Image.BOX); self.seen = {}; self.path = path; self.aspect = aspect
+        self.im = load(path).resize((20 * PX, round((11.25 + EXTRA[aspect]) * PX)), Image.BOX); self.seen = {}; self.path = path; self.aspect = aspect; self.foot = None
 
     def cell(self, x0, y0, x1, y1):
         """(格子, 平均色, 明暗變化, 亮度)"""
@@ -127,27 +132,54 @@ def covered(page):
     return out
 
 
-def measure(page, role, aspect, inks, mv=None, pad=0):
-    """每個位置的 [名稱, 干擾比例, 有干擾的格子]；pad＝四周多量幾吋"""
+def footmarks(page):
+    """內容頁下方獨立的標誌和文字的範圍。先找明暗交界，相鄰的連成一塊；碰到頁面邊緣或往上延伸的（色塊、裝飾圖案）和細線不算。"""
+    if page.foot is None:
+        k = 48; n = 4; top = 8.5 + EXTRA[page.aspect]; page.foot = []   # k＝每吋像素；n＝每格像素
+        im = load(page.path).convert('L').resize((20 * k, round((11.25 + EXTRA[page.aspect]) * k)), Image.BOX).crop((0, round(top * k), 20 * k, round((11.25 + EXTRA[page.aspect]) * k)))
+        edge = ImageChops.subtract(im.filter(ImageFilter.MaxFilter(3)), im.filter(ImageFilter.MinFilter(3))).point(lambda v: 255 if v >= EDGE else 0)
+        W, H = im.width // n, im.height // n; todo = {(x, y) for y in range(H) for x in range(W) if edge.crop((x * n, y * n, x * n + n, y * n + n)).getbbox()}
+        row = [sum((x, y) in todo for x in range(W)) for y in range(H)]; todo = {c for c in todo if row[c[1]] < W * 0.7}   # 橫貫整頁的色塊邊緣先拿掉，壓在邊緣上的標誌才不會和它連成一塊
+        while todo:
+            part = [todo.pop()]
+            for x, y in part:
+                near = [c for c in ((x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)) if c in todo]; todo.difference_update(near); part += near
+            x0, y0, x1, y1 = min(c[0] for c in part), min(c[1] for c in part), max(c[0] for c in part) + 1, max(c[1] for c in part) + 1
+            if x0 == 0 or y0 == 0 or x1 == W or y1 == H: continue
+            b = edge.crop((x0 * n, y0 * n, x1 * n, y1 * n)).getbbox(); b = [(x0 * n + b[0]) / k, top + (y0 * n + b[1]) / k, (x0 * n + b[2]) / k, top + (y0 * n + b[3]) / k]
+            if b[2] - b[0] >= 0.12 and b[3] - b[1] >= 0.12: page.foot.append([v * PX for v in b])
+    return page.foot
+
+
+def crowded(page, x, y, w):
+    """和備忘稿小字重疊或靠太近的標誌、文字"""
+    gx, gy = NOTE_GAP; x0, y0, x1, y1 = ((v * PX) for v in (x - gx, y - gy, x + w + gx, y + NOTE_H + gy))
+    return [b for b in footmarks(page) if b[0] < x1 and b[2] > x0 and b[1] < y1 and b[3] > y0]
+
+
+def measure(page, role, aspect, inks, mv=None, pad=0, only=None):
+    """每個位置的 [名稱, 干擾比例, 有干擾的格子]；pad＝四周多量幾吋；only＝只量這個位置"""
     out = []
     for name, x, y, w, h, ink, need in boxes(role, aspect, mv):
+        if only and name != only: continue
         cells = page.inside(x - pad, y - pad, w + 2 * pad, h + 2 * pad); bad = []
         base = [sorted(c[1][i] for c in cells)[len(cells) * 9 // 10] for i in range(3)]   # 取偏淺的一側當底色：圖案佔一半以上時，空白處才不會反被當成圖案
         for box, mean, sd, lu in cells:
             if (lu + 0.05) / (inks[ink] + 0.05) < need or sd > NOISE or max(abs(mean[i] - base[i]) for i in range(3)) > JUMP: bad.append(box)
-        out.append([name, len(bad) / len(cells), bad])
+        near = crowded(page, x, y, w) if name == NOTE and not pad else []
+        out.append([name, 1.0 if near else len(bad) / len(cells), bad + near])
     return out
 
 
 def hits_of(res, role=None, moved=False):
-    """有遮擋的位置；moved＝只看能移動的（結尾頁有問與答的標題不能移動）。"""
-    return [r for r in res if r[1] > BAD_SHARE and not (moved and '有問與答' in r[0] and '沒有' not in r[0])]
+    """有遮擋的位置；moved＝只看能移動的（結尾頁有問與答的標題不能移動，內容頁只有備忘稿小字能移動）。"""
+    return [r for r in res if r[1] > BAD_SHARE and not (moved and ('有問與答' in r[0] and '沒有' not in r[0] or role == 'content' and r[0] != NOTE))]
 
 
 def suggest(page, role, aspect, inks):
     """找離原位最近、沒有遮擋的位置，優先和圖案保持 0.25 吋以上；找不到回傳 None。先用粗略的雜亂程度排序，再逐一仔細量。"""
     lim = movable(role, aspect)
-    if not lim: return None
+    if role == 'content': return suggest_note(page, aspect, inks)
     steps = lambda a, b, s: [round(a + i * s, 2) for i in range(int((b - a) / s + 1e-6) + 1)]
     W, H = page.im.width // CELL, page.im.height // CELL; dark = max(inks.values())
     acc = [[0] * (W + 1)]   # 累加表：任一矩形裡有幾格「有圖案或太深」
@@ -177,6 +209,21 @@ def suggest(page, role, aspect, inks):
     return near
 
 
+def suggest_note(page, aspect, inks):
+    """備忘稿小字：能左右移或變窄就不往上移（往上移會讓內容區變矮）；要往上時移得越少越好。"""
+    up = [-i / 20 for i in range(21)]
+    for dy in up:
+        for w in WIDTHS['content']:
+            for i in range(int((NOTE_RIGHT - 1.51 - w) * 20 + 1e-6) + 1):
+                mv = {'dx': i / 20, 'dy': dy, 'w': w}
+                if hits_of(measure(page, 'content', aspect, inks, mv, only=NOTE)): continue
+                for more in (0, 0.05, 0.1):   # 已經要往上移了，就盡量保持小字和內容區左邊對齊
+                    flat = {'dx': 0.0, 'dy': round(dy - more, 2), 'w': WIDTHS['content'][0]}
+                    if dy and flat['dy'] >= up[-1] and not hits_of(measure(page, 'content', aspect, inks, flat, only=NOTE)): return flat
+                return mv
+    return None
+
+
 def most(w, pt): return int(w * 0.97 * 72 / pt)   # 一行最多幾個中文字，和 ppt4g.js 同一算法
 
 
@@ -186,7 +233,10 @@ def say_move(role, mv):
     if mv['dy']: t.append(f"{'上' if mv['dy'] < 0 else '下'}移 {abs(mv['dy']):g} 吋")
     if mv.get('flip'): t.append('插圖換到左邊')
     w, full = mv.get('w'), WIDTHS.get(role, (0,))[0]
-    if w and w < full:
+    if role == 'content':
+        if w and w < full: t.append('小字的範圍稍微變窄')
+        if mv['dy']: t.append(f"內容區高度少 {-mv['dy']:g} 吋")
+    elif w and w < full:
         t.append(f'文字範圍變窄，每項最多約 {2 * most(w, 44)} 個字（原本約 {2 * most(full, 44)} 個）' if role == 'outline' else
                  f'文字範圍變窄，主標最多約 {most(w, 60)} 個字（原本約 {most(full, 60)} 個）、副標約 {most(w, 48)} 個（原本約 {most(full, 48)} 個），作者和日期各約 {most(w, 48)} 個字')
     return '、'.join(t) or '位置不變'
@@ -334,13 +384,17 @@ def names(items):
 
 def sentences(it):
     """給使用者看的問題和建議，一句一個。移動只說方向，不寫吋數（細節看預覽圖）；字數上限要留著，寫標題用得到。"""
-    t = [h[0] for h in it['hits'] if h[0] != COVERED]; mv = it['move']; to = ''; tail = []
+    t = [h[0] for h in it['hits'] if h[0] not in (COVERED, NOTE)]; mv = it['move']; to = ''; tail = []
     if mv:
         way = [(abs(mv['dx']), '左' if mv['dx'] < 0 else '右'), (abs(mv['dy']), '上' if mv['dy'] < 0 else '下')]
         to = '往' + '、往'.join([w for d, w in way if d >= 0.5] or [w for d, w in way if d] or ['旁邊']) + '移'
         if mv.get('flip'): tail.append('插圖會換到左邊')
         w, full = mv.get('w'), WIDTHS.get(it['role'], (0,))[0]
-        if w and w < full: tail.append(f'放字的範圍會變窄，每項最多約 {2 * most(w, 44)} 個字' if it['role'] == 'outline' else f'放字的範圍會變窄，主標最多約 {most(w, 60)} 個字、副標約 {most(w, 48)} 個、作者和日期各約 {most(w, 48)} 個')
+        if w and w < full and it['role'] != 'content': tail.append(f'放字的範圍會變窄，每項最多約 {2 * most(w, 44)} 個字' if it['role'] == 'outline' else f'放字的範圍會變窄，主標最多約 {most(w, 60)} 個字、副標約 {most(w, 48)} 個、作者和日期各約 {most(w, 48)} 個')
+    if it['role'] == 'content':
+        note = any(h[0] == NOTE for h in it['hits'])
+        if mv and mv['dy']: tail = ['上面放內容的地方會跟著矮一點，內容很滿的頁面可能要精簡']
+        return (['、'.join(t) + '會壓到圖案'] if t else []) + (['頁面下方的備忘稿小字會和圖案或頁尾的標誌、文字擠在一起'] + ([f'建議把小字{to}'] if mv else []) + tail if note else [])
     if it['role'] != 'closing': return ['、'.join(t) + '會壓到圖案'] + ([f'建議把字{to}'] if mv else []) + tail
     plain = any('沒有' in n for n in t); fix = f'，建議{to}' if mv else ''
     if it['covered']: return ['問與答的卡片會蓋住圖上的內容（例如 QR 碼、標誌或文字，請看預覽圖），建議不放問與答'] + ([f'不放問與答時，結尾的字還是會壓到圖案{fix}'] if plain else [])
@@ -394,7 +448,7 @@ def cmd_check(opts):
     for a, f in broken: print(f'注意：{a} 的 {f} 讀不出來，沒有檢查；請換一個檔案。')
     if not found: print('背景圖不用處理：沒有新的遮擋。直接照平常的開場進行，不必向使用者提起。'); print(closing_note(), end=''); return 0
     files = [shot(it, opts, it['move']) for it in found]
-    can = [it for it in found if it['role'] != 'content' and hits_of(it['hits'], it['role'], True)]; good = [it for it in found if it['move'] or it['covered']]; fixed = [it for it in found if it not in can and not it['covered']]; hide = [it for it in found if it['covered']]
+    can = [it for it in found if hits_of(it['hits'], it['role'], True)]; good = [it for it in found if it['move'] or it['covered']]; fixed = [it for it in found if it not in can and not it['covered'] or it['role'] == 'content' and any(h[0] != NOTE for h in it['hits'])]; hide = [it for it in found if it['covered']]
     print('背景圖有新的遮擋。把預覽圖交給使用者，照下面這段話說，等他選好再往下做（他說「直接做」或沒有人能回覆時：不等、不記錄，交付時再說）：\n')
     print('---\n你換了新的背景圖，有幾頁的字或卡片會和圖案重疊。紅色標出來的就是重疊的地方，請看預覽圖。\n')
     print('\n'.join(summary(found)))
@@ -406,7 +460,7 @@ def cmd_check(opts):
     opt += ['**換圖**：給我新的圖，我會幫你換上', '**維持原樣**：不調整，字或卡片還是會和圖案重疊']
     print('\n'.join(f'{i}. {t}' for i, t in enumerate(opt, 1)))
     print('\n回數字就好' + ('，例如「1」或「1 和 2」' if hide and any(i['role'] != 'closing' for i in good) else '，例如「1」') + '；每一頁也可以選不同的做法。')
-    if can and fixed: print(f"\n{names(fixed)}的字不能移動，只能換圖或維持原樣。")
+    if can and fixed: print(f"\n{names(fixed)}{'除了備忘稿小字以外' if any(i in can for i in fixed) else ''}的字不能移動，只能換圖或維持原樣。")
     none = [i for i in can if not i['move']]
     if none: print(f"\n{'、'.join(NAMES[i['role']] + ('（' + i['aspect'] + '）' if any(j['role'] == i['role'] and j['move'] for j in found) else '') for i in none if i is next(j for j in none if j['role'] == i['role']))}找不到完全沒有圖案的位置，所以沒有建議移到哪裡；可以自己調整、換圖或維持原樣。")
     print('---\n\n預覽圖（冒號後面是給 AI 看的，不要念給使用者）：')
@@ -468,7 +522,6 @@ def cmd_adjust(opts, store):
     if role not in ROLES or not has: print('失敗：沒有這一頁的自訂背景圖。' if role in ROLES else f"失敗：頁面只能是 {'、'.join(ROLES)}。"); return 1
     if len(has) > 1: print('失敗：兩種比例都有圖，請加 --aspect=16:9 或 --aspect=4:3。'); return 1
     a = has[0]; lim = movable(role, a)
-    if not lim: print('失敗：內容頁的文字不能移動，請換圖或維持原樣。'); return 1
     try: v = {k: float(x) for k, x in (p.split('=', 1) for p in vals.split(',') if p)}
     except ValueError: v = {'?': 0}
     mv = {'dx': v.get('dx', 0.0), 'dy': v.get('dy', 0.0)}; xmax = lim[1]

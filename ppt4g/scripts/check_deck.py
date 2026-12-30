@@ -380,7 +380,7 @@ def main(path):
                             if pt < 18: errs.append(f'第{i}頁：字型大小 {pt:g}pt <18「{r.text[:12]}」')
                             elif pt < 24: warns.append(f'第{i}頁：字型大小 {pt:g}pt <24「{r.text[:12]}」（限圖表標籤與註腳）')
         if content:   # 內容區下緣：任何圖形（備忘稿小字、頁碼除外）不得超過內容區底部（16:9＝9.6 吋；4:3＝13.35 吋），否則會壓到備忘稿小字
-            limit = 9.6 + (H / 914400 - 11.25) + 0.05
+            limit = min([9.6 + (H / 914400 - 11.25)] + [sh.top / 914400 - 0.2 for sh in s.shapes if sh.name == 'notes-line' and sh.top]) + 0.05   # 小字為了避開頁尾的標誌往上移時，底線跟著上移
             for sh in s.shapes:
                 if sh.name == 'notes-line' or sh.top is None or sh.height is None: continue
                 if sh.is_placeholder and sh.placeholder_format.type in (PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.DATE): continue

@@ -113,9 +113,11 @@ def main(deck, keep=False, gate=False):
                     if small > 0 and ox * oy / small > 0.35 and abs(A[1] - B[1]) > 3: bad.append((A[4], B[4]))
             if bad:
                 warns.append(f'第{i}頁：{len(bad)} 處文字互相重疊（例：「{bad[0][0]}」與「{bad[0][1]}」），可能折行蓋到別的框')
-            # 2 侵入備忘稿區 / 超出頁面
-            intr = [w for w in words if (w[3] - w[1]) > 28 and w[3] > (9.7 + EX) * IN and i > 1 and not (w[4].isdigit() and w[0] > 18 * IN)]
-            if intr: warns.append(f'第{i}頁：大字「{intr[0][4]}」落在備忘稿保留區（y>9.7 吋，4:3 為 y>13.45 吋）')
+            # 2 侵入備忘稿區 / 超出頁面；up＝小字為了避開頁尾的標誌往上移了多少
+            up = max([0] + [9.8 + EX - sh.top / 914400 for sh in slides[i - 1].shapes if sh.name == 'notes-line' and sh.top]) if slides else 0
+            up = up if up > 0.02 else 0
+            intr = [w for w in words if (w[3] - w[1]) > 28 and w[3] > (9.7 + EX - up) * IN and i > 1 and not (w[4].isdigit() and w[0] > 18 * IN)]
+            if intr: warns.append(f'第{i}頁：大字「{intr[0][4]}」落在備忘稿保留區（y>{9.7 - up:.4g} 吋，4:3 為 y>{13.45 - up:.4g} 吋）')
             if any(w[0] < -2 or w[2] > PW + 2 or w[3] > PH + 2 for w in words):
                 warns.append(f'第{i}頁：文字超出頁面邊界')
             # 3 字被方塊切掉
@@ -126,7 +128,7 @@ def main(deck, keep=False, gate=False):
                 im = Image.open(imgs[i - 1]).convert('L'); W, H = im.size
                 px = lambda inch: int(inch / 20 * W)
                 py = lambda inch: int(inch / (11.25 + EX) * H)
-                x0, x1, y0, y1 = px(1.51), px(18.75), py(3.95), py(9.6 + EX)
+                x0, x1, y0, y1 = px(1.51), px(18.75), py(3.95), py(9.6 + EX - up)
                 cols, rows = 12, 6
                 filled = 0; rowfill = [0] * rows
                 for r in range(rows):

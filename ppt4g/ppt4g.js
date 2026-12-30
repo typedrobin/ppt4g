@@ -309,18 +309,18 @@ function checkBgOverlap(bg, aspect) {
   } catch (e) { bgNote('無法檢查背景圖有沒有擋到文字，請在縮圖總表確認字看得清楚。'); }
 }
 // 使用者調整過的文字位置（bg_layout.json，由 check_bg.py 寫入）：只有自己的背景圖、指紋又相符才用；先看工作目錄，再看圖片資料夾。
-// { dx, dy } 是整組位移（吋）；封面另有 w（文字寬），大綱另有 w（項目文字寬）與 flip（插圖換到左邊）。數值不合理就當作沒調整。算法要和 check_bg.py 的 boxes() 一致。
+// { dx, dy } 是整組位移（吋）；封面另有 w（文字寬），大綱另有 w（項目文字寬）與 flip（插圖換到左邊）；內容頁只移備忘稿小字，另有 w（小字寬），往上移多少內容區就矮多少。數值不合理就當作沒調整。算法要和 check_bg.py 的 boxes() 一致。
 function readBgLayout(bg, aspect) {
   const fs = require('fs'), out = {}; BG_CLOSING = ''; if (!bg.mine) return out;
   const pagesOf = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).pages || {}; } catch (e) { return {}; } };
   const recs = [pagesOf(path.join(process.cwd(), `bg_layout_${aspect === '4:3' ? '4b3' : '16b9'}.json`)), pagesOf(bg.dir + 'bg_layout.json')];
-  for (const role of ['cover', 'outline', 'section', 'closing']) {
+  for (const role of ['cover', 'outline', 'section', 'content', 'closing']) {
     if (!bg.pick[role]) continue;
     let sha; try { sha = require('crypto').createHash('sha256').update(fs.readFileSync(bg.dir + bg.pick[role])).digest('hex'); } catch (e) { continue; }
     const hit = recs.map((r) => r[role]).find((r) => r && r.sha256 === sha && ['clear', 'keep', 'layout'].includes(r.choice)), l = hit && hit.choice === 'layout' && hit.layout;
     if (role === 'closing' && hit && ['noqa', 'blank'].includes(hit.closing)) BG_CLOSING = hit.closing;
     const num = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
-    if (l && num(l.dx, -9, 9) && num(l.dy, -9, 9) && (role !== 'outline' || num(l.w, 6, 8.8)) && (role !== 'cover' || num(l.w, 8.25, 10.25))) out[role] = { dx: l.dx, dy: l.dy, w: l.w, flip: l.flip === true };
+    if (l && num(l.dx, -9, 9) && num(l.dy, -9, 9) && (role !== 'outline' || num(l.w, 6, 8.8)) && (role !== 'cover' || num(l.w, 8.25, 10.25)) && (role !== 'content' || (num(l.dx, 0, 1.5) && num(l.dy, -1, 0) && num(l.w, 14.5, 15.6) && l.dx + l.w <= 16))) out[role] = { dx: l.dx, dy: l.dy, w: l.w, flip: l.flip === true };
   }
   return out;
 }
@@ -415,7 +415,8 @@ function create({ title = '', author = '', sections = [], effects = true, animat
   const recolor = explicitTheme ? recolorBg(bg, theme) : { map: {}, note: '' };   // 只有使用者明確指定主題才轉背景色
   HAS_COVER_ART = !!bg.pick.cover;
   BG_MOVE = readBgLayout(bg, aspect);
-  if (Object.keys(BG_MOVE).length) console.log(`[ppt4g] 套用使用者為背景圖調整過的文字位置：${Object.keys(BG_MOVE).map((r) => ({ cover: '封面', outline: '大綱', section: '章節頁', closing: '結尾頁' })[r]).join('、')}`);
+  if (notesOnSlide === false) delete BG_MOVE.content;   // 不印小字就不用讓位
+  if (Object.keys(BG_MOVE).length) console.log(`[ppt4g] 套用使用者為背景圖調整過的文字位置：${Object.keys(BG_MOVE).map((r) => ({ cover: '封面', outline: '大綱', section: '章節頁', content: '內容頁的備忘稿小字', closing: '結尾頁' })[r]).join('、')}`);
   console.log(`[ppt4g] 背景：${path.relative(ROOT, bg.dir)} ${bg.files.length ? '有 ' + bg.files.length + ' 張圖檔 → 使用' + (bg.mine ? '使用者自己的' : '這些') + '背景圖' : '沒有圖檔 → 純白底'}；配色主題：${theme}${recolor.note}`);
   NOTES_ON_SLIDE = notesOnSlide !== false;
   applyPalette(theme);
@@ -425,6 +426,7 @@ function create({ title = '', author = '', sections = [], effects = true, animat
   OUTLINE_TEXT.w = om.w; OUTLINE_TEXT.x = (om.flip ? 7.87 : 4.4) + om.dx; OUTLINE_ILLUS.x = (om.flip ? 3.75 : 13.68 - (8.8 - om.w)) + om.dx;
   OUTLINE_TEXT.y = 2.98 + DY + om.dy; OUTLINE_ILLUS.y = 3.84 + DY + om.dy;
   OUTLINE_TEXT.h = Math.min(7.25, LAYOUT.bottom - OUTLINE_TEXT.y);   // v10.27：大綱文字框底緣不超過內容區底線（16:9 為 9.6 吋，6.62 吋高），容量估算才不會把文字算進備忘稿保留區（y>9.7）；4:3 仍是 7.25
+  LAYOUT.bottom += moveOf('content').dy;   // 備忘稿小字往上移時，內容區跟著變矮（大綱頁沒有小字，不受影響，所以放在大綱之後）
   const bgOf = (role) => (bg.pick[role] ? { path: recolor.map[bg.pick[role]] || (bg.dir + bg.pick[role]) } : { color: 'FFFFFF' });
   NO_EFFECTS = effects === false; ANIMATE = animate;
   VIOLATIONS = []; DIAGRAMS = []; PAGE_PICKS = {}; DECK_TITLE = title;
@@ -771,7 +773,7 @@ function page(title, leadText, o = {}) {
   if (nn < NOTE_MIN || nn > NOTE_MAX) violate(`第 ${pageNo()} 頁「${title}」講者備忘稿 ${nn} 字，必須 ${NOTE_MIN}–${NOTE_MAX} 字（${nn < NOTE_MIN ? '還缺約 ' + (NOTE_MIN - nn) : '超出約 ' + (nn - NOTE_MAX)} 字）。時間不夠時請減少頁數，不要縮短備忘稿。`);
   s.addNotes(o.notes);
   // 同一份內容也以小字印在頁面底部、頁碼左側（供閱讀版與投影時對照）；物件名稱 notes-line，驗收腳本據此豁免字型大小規則
-  if (NOTES_ON_SLIDE) T(s, o.notes, { x: X0, y: 9.8 + EXTRA, w: 15.6, h: 1.35, fontSize: 16, color: GRAY, valign: 'top', objectName: 'notes-line' });   // meta.notesOnSlide:false 時不印（講者備忘稿仍在備忘稿欄）
+  if (NOTES_ON_SLIDE) T(s, o.notes, { x: X0 + moveOf('content').dx, y: 9.8 + EXTRA + moveOf('content').dy, w: moveOf('content').w || 15.6, h: 1.35, fontSize: 16, color: GRAY, valign: 'top', objectName: 'notes-line' });   // meta.notesOnSlide:false 時不印（講者備忘稿仍在備忘稿欄）
   return s;
 }
 // 卡片需要的高度（吋）：標題區＋內文行數估算＋底部留白；cards／compare 用它讓卡片跟著內容走，內容少時不再撐成又高又空的方塊。

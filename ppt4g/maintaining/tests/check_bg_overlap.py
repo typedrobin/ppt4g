@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""背景圖遮擋檢查（scripts/check_bg.py，議題 #58）的測試。用法：python3 maintaining/tests/check_bg_overlap.py（分三段同時跑，約 1 分鐘；需要 node、python-pptx）
+"""背景圖遮擋檢查（scripts/check_bg.py，議題 #58）的測試。用法：python3 maintaining/tests/check_bg_overlap.py（分五段同時跑，約 1 分鐘；需要 node、python-pptx）
 全程在技能的暫存複本上做，不動技能本身。檢查：抓得到遮擋、不亂提醒、只問一次、資料夾不能寫入、打包重裝、特殊情況、文字位置和實際簡報一致、
 沒有遮擋或選了維持原樣時簡報不變、建議位置與自己調整、速度，最後故意弄壞程式，確認上面的檢查真的會失敗。"""
 import hashlib, importlib.util, json, os, shutil, subprocess, sys, tempfile, time, zipfile
@@ -258,6 +258,65 @@ def lengths():
     return bad
 
 
+def footer(aspect, *marks):
+    """頁尾有圖案的內容頁；marks：('字'|'標誌', x, y（從頁底往上算）, 大小, 顏色)，或 ('色塊'|'線', …)"""
+    im = base(aspect, (255, 255, 255)); d = ImageDraw.Draw(im); H = 11.25 + C.EXTRA[aspect]
+    for kind, x, up, size, color in marks:
+        X, Y, Z = x * 96, (H - up) * 96, size * 96
+        if kind == '字': d.text((X, Y), '範例資訊股份有限公司', font=C.font(round(Z)), fill=color)
+        elif kind == '標誌': [d.rectangle([X + i * Z * .8, Y, X + i * Z * .8 + Z * .6, Y + Z], outline=color, width=max(4, round(Z * .16))) for i in range(3)]
+        elif kind == '色塊': d.rectangle([X, Y, X + 1920, Y + Z], fill=color)
+        elif kind == '線': d.line([X, Y, X + 1700, Y], fill=color, width=round(Z))
+    return im
+
+
+GRAY, BLUE = (210, 212, 215), (20, 60, 150)
+
+
+def notes_line():
+    """頁尾的標誌、公司名稱和備忘稿小字（#64）：抓得到、不誤報、和其他頁面一起套用、小字挪開、內容區跟著變矮、簡報照著放。"""
+    from pptx import Presentation
+    bad = []; moves = {}
+    for a, d in (('16:9', D16), ('4:3', D43)):
+        both = footer(a, ('標誌', .6, .55, .32, BLUE), ('字', 8.8, .55, .25, GRAY)); low = 11.25 + C.EXTRA[a] - .55
+        for n, im in (('淡灰色公司名稱', footer(a, ('字', 8.8, .55, .25, GRAY))), ('左下角標誌', footer(a, ('標誌', .6, .55, .32, BLUE))), ('粗大的標誌壓在色塊邊緣', footer(a, ('色塊', 0, .9, .9, (238, 243, 247)), ('標誌', .6, 1.1, .8, BLUE))), ('兩個都有', both)):
+            if '備忘稿小字' not in hits(im, 'content', a): bad.append(f'{a} {n}沒抓到')
+        for n, im in (('色塊', footer(a, ('色塊', 0, .9, .9, (238, 243, 247)))), ('線條', footer(a, ('線', 1, .06, .03, BLUE))), ('右下角外的標誌', footer(a, ('標誌', 18.2, .4, .3, BLUE))), ('頁首的標誌', footer(a, ('標誌', .4, 10.9 + C.EXTRA[a], .32, BLUE)))):
+            if '備忘稿小字' in hits(im, 'content', a): bad.append(f'{a} {n}也提醒')
+        side = os.path.join(TMP, 'side.png'); footer(a, ('標誌', .6, .55, .32, BLUE)).save(side); mv = C.suggest_note(C.Page(side, a), a, INK)
+        if not mv or mv['dy'] or mv['dx'] <= 0: bad.append(f'{a} 標誌在左邊時應該只往右移：{mv}')
+        reset(); both.save(os.path.join(d, 'content.png')); draw('block', 9, 2.4, 6, 2, a).save(os.path.join(d, 'cover.png')); rc, out = run()
+        if rc != 4 or '套用建議**（最省事）：封面、內容頁' not in out or '往上移' not in out: bad.append(f'{a} 沒有和封面一起提醒：{out[:400]}')
+        if run('--apply=all')[0] or run()[0]: bad.append(f'{a} 套用後仍再問')
+        mv = record(d)['content'].get('layout') or {'dy': 0}
+        if mv['dy'] >= 0 or 9.8 + C.EXTRA[a] + mv['dy'] + C.NOTE_H > low + .02: bad.append(f'{a} 小字沒有避開頁尾：{mv}')
+        moves[a, 'content'] = mv
+    # 兩種比例都套用後，實際簡報的小字位置要相符；內容區底線跟著上移；不印小字就不用讓位
+    reset()
+    for a, d in (('16:9', D16), ('4:3', D43)): footer(a, ('標誌', .6, .55, .32, BLUE), ('字', 8.8, .55, .25, GRAY)).save(os.path.join(d, 'content.png'))
+    run('--apply=all'); bad += geometry(moves)
+    js = "const V=require(process.argv[1]+'/ppt4g.js');const o=[];for(const a of ['16:9','4:3'])for(const n of [true,false]){V.create({title:'t',aspect:a,notesOnSlide:n});o.push(V.LAYOUT.bottom)}console.log('@'+JSON.stringify(o))"
+    def bottoms(): r = subprocess.run(['node', '-e', js, SK], capture_output=True, text=True, cwd=CWD); return json.loads(r.stdout.split('@')[1])
+    b = bottoms(); want = [9.6 + moves['16:9', 'content']['dy'], 9.6, 13.35 + moves['4:3', 'content']['dy'], 13.35]
+    if max(abs(p - q) for p, q in zip(b, want)) > .001: bad.append(f'內容區底線 {b}，應為 {want}')
+    run('--keep=content')
+    if bottoms() != [9.6, 9.6, 13.35, 13.35] or geometry(): bad.append('維持原樣後沒有回到原位')
+    return bad
+
+
+def notes_deck():
+    """往上移到最多（1 吋）時，範例規格檔仍能通過所有關卡；內容超過新底線時 check_deck 會警告。"""
+    from pptx import Presentation
+    bad = []; reset(); base().save(os.path.join(D16, 'content.png'))
+    if run('--apply=content:dy=-1')[0]: return ['存不了最大的位移']
+    p = os.path.join(TMP, 'spec.pptx'); r = subprocess.run(['node', 'make.js', 'example_spec.json', '--out=' + p], capture_output=True, text=True, cwd=SK, env={**os.environ, 'PPT4G_ALLOW_VIOLATIONS': '0'})
+    if r.returncode or not os.path.exists(p): return ['範例規格檔沒有通過：' + (r.stdout + r.stderr)[-600:]]
+    pr = Presentation(p); s = next(s for s in pr.slides if any(h.name == 'notes-line' for h in s.shapes)); s.shapes.add_shape(1, 2 * 914400, 8 * 914400, 914400, 914400); pr.save(p)
+    ck = subprocess.run([sys.executable, os.path.join(SK, 'scripts', 'check_deck.py'), p], capture_output=True, text=True)
+    if '超出內容區底部 8.60 吋' not in ck.stdout + ck.stderr: bad.append('內容超過新底線沒有警告')
+    return bad
+
+
 def reload():
     global C
     C = module()
@@ -335,7 +394,18 @@ def part3():
         open(p, 'w', encoding='utf-8').write(good.replace(a, b)); reset(); check(a in good and bool(fn()), f'弄壞{name}：抓得到'); open(p, 'w', encoding='utf-8').write(good)
 
 
-PARTS = {'1': part1, '2': part2, '3': part3}
+def part4():
+    print('備忘稿小字避開頁尾的標誌與文字'); b = notes_line(); check(not b, f'抓得到、不誤報、一起套用、小字挪開、內容區跟著變矮 {b or ""}')
+
+
+def part5():
+    b = notes_deck(); check(not b, f'上移 1 吋仍能建置，超過新底線會警告 {b or ""}')
+    print('故意弄壞小字的位置，檢查必須失敗')
+    for f, a, c in (('ppt4g.js', "  LAYOUT.bottom += moveOf('content').dy;", ''), ('scripts/check_bg.py', 'near = crowded(page, x, y, w) if', 'near = [] if')):
+        p = os.path.join(SK, f); good = open(p, encoding='utf-8').read(); open(p, 'w', encoding='utf-8').write(good.replace(a, c)); reload(); check(a in good and bool(notes_line()), f'弄壞 {f}：抓得到'); open(p, 'w', encoding='utf-8').write(good); reload()
+
+
+PARTS = {'1': part1, '2': part2, '3': part3, '4': part4, '5': part5}
 part = sys.argv[1] if len(sys.argv) > 1 else ''
 try:
     if part: PARTS[part]()
