@@ -575,7 +575,7 @@ def cmd_pack(out):
         shutil.copyfile(z, out)
     except OSError as e: print(f'失敗：無法打包（{e}）'); return 1
     finally: shutil.rmtree(tmp, ignore_errors=True)
-    print(f'新安裝檔：{out}（{total} 個檔案，已確認重裝後不會再問）'); return 0
+    print(f'新安裝檔：{out}（{total} 個檔案，已確認重裝後不會再問）\n交給使用者時這樣說：請先把現在的 ppt4g 移除，再安裝這一份（不用解壓縮），以後就不會再問。這次的對話可以先繼續，不用等重裝；不重裝也能用，只是下次開新對話會再問一次。不知道怎麼移除或安裝，可以問我。'); return 0
 
 
 def cmd_build(aspect):
