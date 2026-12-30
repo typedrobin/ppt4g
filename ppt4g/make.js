@@ -31,6 +31,12 @@ for (let i = 0; i < rawArgs.length; i++) {
   const m = /^--(theme|aspect|out|plan-doc|block)(?:=(.*))?$/.exec(rawArgs[i]);
   if (m) { CLI[m[1]] = m[2] !== undefined ? m[2] : rawArgs[++i]; } else args.push(rawArgs[i]);
 }
+{   // 打錯的參數以前會被忽略：例如漏寫 --out=，檔案就寫到別的地方
+  const FLAGS = ['--check', '--draft', '--default-theme', '--example', '--plan', '--plan-diff', '--freeze-plan'], files = args.filter((a) => !a.startsWith('--'));
+  const odd = args.filter((a) => a.startsWith('--') && !FLAGS.includes(a) && !/^--only=/.test(a)).concat(files.slice(1));
+  if (odd.length) { console.error(`✖ 看不懂的參數：${odd.join('、')}。沒有建置。${files.length > 1 ? '一次只能給一個規格檔；要指定輸出位置，寫成 --out=檔名.pptx。' : ''}\n可用：--out=、--theme=、--aspect=、--block=、--plan-doc=、--only=、${FLAGS.join('、')}`); process.exit(2); }
+  if ('out' in CLI && !CLI.out) { console.error('✖ --out 要寫輸出位置，例如 --out=簡報.pptx。沒有建置。'); process.exit(2); }
+}
 const specFile = args.find((a) => !a.startsWith('--'));
 const CHECK_ONLY = args.includes('--check');
 // v10.25：--default-theme（不用規格檔）印出沒指定 meta.theme 時會用的配色主題；規劃第一段的配色預設值照它填，不要用猜的

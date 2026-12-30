@@ -193,7 +193,7 @@ def closing_cards():
     for d, a in (('bg16b9', '16:9'), ('bg4b3', '4:3')):
         for r in C.ROLES:
             if C.covered(C.Page(os.path.join(SK, 'assets', d, r + '.jpg'), a)): bad.append(f'內附 {d}/{r} 也提醒')
-    js = "const V=require(process.argv[2]+'/ppt4g.js');(async()=>{V.create({title:'t'});V.closing({sub:'結尾副標'});V.closing({sub:'問答副標',qa:[{q:'問',a:'答'}]});await V.save(process.argv[3]);})().catch(e=>{console.error(e);process.exit(1)});"
+    js = "const V=require(process.argv[2]+'/ppt4g.js');(async()=>{V.create({title:'t'});V.closing({sub:'結尾副標'});V.closing({sub:'問答副標',qa:[{q:'問',a:'答'}]});V.closing({qa:[{q:'問二',a:'答二'}],cont:true});await V.save(process.argv[3]);})().catch(e=>{console.error(e);process.exit(1)});"
     jf = os.path.join(TMP, 'c.js'); open(jf, 'w', encoding='utf-8').write(js); pf = os.path.join(TMP, 'c.pptx')
     def built():
         r = subprocess.run(['node', jf, SK, pf], capture_output=True, text=True, cwd=CWD, env={**os.environ, 'PPT4G_ALLOW_VIOLATIONS': '1'}); return r.stdout + r.stderr, [' '.join(s.text_frame.text for s in p.shapes if s.has_text_frame) for p in Presentation(pf).slides]
@@ -204,13 +204,16 @@ def closing_cards():
     rc, out = run()
     if rc or '不印問與答' not in out: bad.append('之後開場沒有把選擇告訴 AI')
     out, t = built()
-    if '謝謝聆聽' not in t[0] or '問' not in t[1] or '選過結尾頁不印' not in out: bad.append(f'不印問與答：{t}')
+    if len(t) != 2 or '謝謝聆聽' not in t[0] or '謝謝聆聽' not in t[1] or '問與答' in t[1] or '答' in t[1].replace('問答副標', '') or '選過「不印問與答」' not in out: bad.append(f'不印問與答：{t}')
     if run('--closing=blank')[0] or built()[1][0].strip(): bad.append('完全不印字仍印了字')
-    if '問' not in built()[1][1]: bad.append('規格檔明寫問與答時應照印')
+    out, t = built()
+    if len(t) != 2 or t[1].strip() or '選過「結尾頁什麼字都不放」' not in out: bad.append(f'選了什麼字都不放，規格檔寫了問與答仍印出來：{t}')
+    p = os.path.join(TMP, 'sp.pptx'); r = subprocess.run(['node', 'make.js', 'example_spec.json', '--out=' + p], capture_output=True, text=True, cwd=SK, env={**os.environ, 'PPT4G_ALLOW_VIOLATIONS': '0'})   # 範例規格檔寫了問與答
+    if r.returncode or [s for s in list(Presentation(p).slides)[-1].shapes if s.has_text_frame and s.text_frame.text.strip()]: bad.append('用規格檔建置時沒有照選擇不印：' + (r.stdout + r.stderr)[-300:])
     if run('--closing=xx')[0] != 1: bad.append('不認得的選項沒有擋下')
     qr(3, 5).save(os.path.join(D16, 'closing.png'))
     if '謝謝聆聽' not in built()[1][0]: bad.append('換了圖仍套用舊選擇')
-    if run('--closing=noqa')[0] or run('--keep=closing')[0] or 'closing' in record()['closing']: bad.append('改回維持原樣失敗')
+    if run('--closing=noqa')[0] or run('--keep=closing')[0] or 'closing' in record()['closing'] or len(built()[1]) != 3 or '問與答（續）' not in built()[1][2]: bad.append('改回維持原樣後應該印問與答')
     return bad
 
 
@@ -317,6 +320,15 @@ def notes_deck():
     return bad
 
 
+def bad_args():
+    """make.js 看不懂的參數要停下，不可默默忽略。"""
+    bad = []
+    for a in (['example_spec.json', os.path.join(TMP, 'x.pptx')], ['example_spec.json', '--ouput=x.pptx'], ['example_spec.json', '--out']):
+        before = set(os.listdir(SK)); r = subprocess.run(['node', 'make.js', *a], capture_output=True, text=True, cwd=SK)
+        if r.returncode != 2 or '沒有建置' not in r.stderr or set(os.listdir(SK)) != before: bad.append(f'{a[1:]} 沒有停下')
+    return bad
+
+
 def reload():
     global C
     C = module()
@@ -390,7 +402,7 @@ def part2():
 def part3():
     print('故意弄壞位置套用，檢查必須失敗')
     p = os.path.join(SK, 'ppt4g.js'); good = open(p, encoding='utf-8').read()
-    for name, a, b, fn in (('位置套用', '  BG_MOVE = readBgLayout(bg, aspect);\n', '', layouts), ('建置時的指紋比對', 'r && r.sha256 === sha', 'r', stale), ('完全不印字', "if (BG_CLOSING === 'blank') return s;", '', closing_cards)):
+    for name, a, b, fn in (('位置套用', '  BG_MOVE = readBgLayout(bg, aspect);\n', '', layouts), ('建置時的指紋比對', 'r && r.sha256 === sha', 'r', stale), ('完全不印字', "if (BG_CLOSING === 'blank') return s;", '', closing_cards), ('照選擇不印問與答', '    qa = undefined;\n', '', closing_cards)):
         open(p, 'w', encoding='utf-8').write(good.replace(a, b)); reset(); check(a in good and bool(fn()), f'弄壞{name}：抓得到'); open(p, 'w', encoding='utf-8').write(good)
 
 
@@ -400,6 +412,7 @@ def part4():
 
 def part5():
     b = notes_deck(); check(not b, f'上移 1 吋仍能建置，超過新底線會警告 {b or ""}')
+    b = bad_args(); check(not b, f'make.js 看不懂的參數會停下 {b or ""}')
     print('故意弄壞小字的位置，檢查必須失敗')
     for f, a, c in (('ppt4g.js', "  LAYOUT.bottom += moveOf('content').dy;", ''), ('scripts/check_bg.py', 'near = crowded(page, x, y, w) if', 'near = [] if')):
         p = os.path.join(SK, f); good = open(p, encoding='utf-8').read(); open(p, 'w', encoding='utf-8').write(good.replace(a, c)); reload(); check(a in good and bool(notes_line()), f'弄壞 {f}：抓得到'); open(p, 'w', encoding='utf-8').write(good); reload()
