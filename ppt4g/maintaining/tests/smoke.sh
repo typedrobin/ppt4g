@@ -33,6 +33,8 @@ par_tests() {
   bgrun() { "$@" & echo $! >"$OUT/par.cur"; wait $!; }   # 記下目前子程序，前景失敗時一起收掉
   bgrun env PPT4G_ALLOW_VIOLATIONS=0 node make.js example_spec.json >"$PO/spec.log" 2>&1 || { echo "FAIL 平行段落：範例規格檔建置失敗"; tail -8 "$PO/spec.log"; exit 1; }
   bgrun python3 maintaining/tests/check_bg_recolor.py >"$OUT/bgrecolor.log" 2>&1 || { echo "FAIL 背景圖依主題轉色測試未通過"; tail -8 "$OUT/bgrecolor.log"; exit 1; }
+  # 議題 #58：自訂背景圖有沒有擋到文字、同一組圖只問一次（測試自己再複製一份技能）
+  bgrun env -u PPT4G_OUT PPT4G_ALLOW_VIOLATIONS=0 python3 maintaining/tests/check_bg_overlap.py >"$OUT/bgoverlap.log" 2>&1 || { echo "FAIL 背景圖遮擋檢查測試未通過"; grep -E "FAIL|Error" "$OUT/bgoverlap.log" | head -8; tail -3 "$OUT/bgoverlap.log"; exit 1; }
   # v10.17：封面、大綱、置中、結尾頁問與答的反向測試與渲染量測（約 2 分鐘）納入全測；這個測試自己指定輸出資料夾，所以呼叫時要清掉 PPT4G_OUT（否則檔案寫到別處而判成找不到），並把 PPT4G_ALLOW_VIOLATIONS 設回 0（否則反向測試的壞規格會被放行）
   bgrun env -u PPT4G_OUT PPT4G_ALLOW_VIOLATIONS=0 python3 maintaining/tests/check_cover_outline.py >"$OUT/coveroutline.log" 2>&1 || { echo "FAIL 封面、大綱、置中、結尾頁測試未通過"; grep -E "^FAIL" "$OUT/coveroutline.log" | head -5; tail -3 "$OUT/coveroutline.log"; exit 1; }
   # v8.1：審稿用複本看不到備忘稿（植入標記，含原檔對照組）；脫稿可讀驗收與交付關卡沒做完就放不出去
@@ -45,7 +47,7 @@ from PIL import Image
 n = len(json.load(open('themes.json', encoding='utf8'))); im = Image.open('$OUT/theme.jpg').convert('RGB'); rows = -(-n // 2); W, H = im.size
 cells = {im.crop((W * (i % 2) // 2, H * (i // 2) // rows, W * (i % 2 + 1) // 2, H * (i // 2 + 1) // rows)).resize((60, 30)).tobytes() for i in range(n)}
 sys.exit(0 if len(cells) == n and W > 1000 and H > 1000 else f'主題預覽只有 {len(cells)} 種不同畫面，應有 {n} 種；尺寸 {im.size}')" >"$OUT/theme2.log" 2>&1 || { echo "FAIL 主題預覽內容不對"; cat "$OUT/theme2.log"; exit 1; }
-  echo "OK 平行段落（背景圖轉色、封面大綱、脫稿可讀關卡、主題預覽）"
+  echo "OK 平行段落（背景圖轉色、背景圖遮擋、封面大綱、脫稿可讀關卡、主題預覽）"
 }
 ( par_tests ) >"$OUT/par.log" 2>&1 &
 PARPID=$!
