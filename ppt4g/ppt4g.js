@@ -300,6 +300,14 @@ function checkBg(bg, aspect) {
     else if (Math.abs(z[0] / z[1] / want - 1) > 0.03) bgNote(`背景圖 ${f} 是 ${z[0]}×${z[1]}（比例 ${(z[0] / z[1]).toFixed(2)}），${aspect} 頁面是 ${want.toFixed(2)}，會被拉伸變形；請改用 ${aspect} 的圖。`);
   }
 }
+// 使用者自己的背景圖有沒有擋到文字：叫出技能時就該用 scripts/check_bg.py 檢查並請使用者選擇；這裡只補前面漏掉的，處理過的圖不再提醒，也不擋建置。
+function checkBgOverlap(bg, aspect) {
+  if (!bg.mine) return;
+  try {
+    const out = require('child_process').execFileSync('python3', [path.join(ROOT, 'scripts', 'check_bg.py'), '--build', '--aspect=' + aspect], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }).toString().trim();
+    if (out) bgNote(out);
+  } catch (e) { bgNote('無法檢查背景圖有沒有擋到文字，請在縮圖總表確認字看得清楚。'); }
+}
 // 背景圖的色相（沒指定配色主題時用來挑主題；指定主題時用來決定要轉多少）：取背景圖裡「有色彩的像素」（OKLCH 彩度 0.025 以上，淡色底也算）的平均色相，
 // 選色相最接近的配色主題（themes.json 的 hue 同為標準 OKLCH）。背景圖幾乎沒有色彩（白、灰、黑白，有色彩的像素不到 3%）就是「無色彩」。
 // 色相在 Python（PIL）裡算，避免與 hex2lch 的近似混在一起。回傳 { colored, hue, nearest }；讀不出來回傳 null。
@@ -382,6 +390,7 @@ function create({ title = '', author = '', sections = [], effects = true, animat
   const bg = chooseBg(aspect);
   if (bg.note) bgNote(bg.note);
   checkBg(bg, aspect);
+  checkBgOverlap(bg, aspect);
   const explicitTheme = !!theme;
   if (!theme) theme = bg.files.length ? themeFromBg(bg) : '石墨灰';
   const recolor = explicitTheme ? recolorBg(bg, theme) : { map: {}, note: '' };   // 只有使用者明確指定主題才轉背景色
