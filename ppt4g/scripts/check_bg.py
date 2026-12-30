@@ -327,7 +327,40 @@ def preview(item, out, mv=None):
     sheet.save(out, quality=88)
 
 
-def label(it, many): return (it['aspect'] + ' ' if many else '') + NAMES[it['role']]
+def names(items):
+    """頁面名稱，兩種比例都有時只列一次"""
+    return '、'.join(NAMES[r] for r in ROLES if any(i['role'] == r for i in items))
+
+
+def sentences(it):
+    """給使用者看的問題和建議，一句一個。移動只說方向，不寫吋數（細節看預覽圖）；字數上限要留著，寫標題用得到。"""
+    t = [h[0] for h in it['hits'] if h[0] != COVERED]; mv = it['move']; to = ''; tail = []
+    if mv:
+        way = [(abs(mv['dx']), '左' if mv['dx'] < 0 else '右'), (abs(mv['dy']), '上' if mv['dy'] < 0 else '下')]
+        to = '往' + '、往'.join([w for d, w in way if d >= 0.5] or [w for d, w in way if d] or ['旁邊']) + '移'
+        if mv.get('flip'): tail.append('插圖會換到左邊')
+        w, full = mv.get('w'), WIDTHS.get(it['role'], (0,))[0]
+        if w and w < full: tail.append(f'放字的範圍會變窄，每項最多約 {2 * most(w, 44)} 個字' if it['role'] == 'outline' else f'放字的範圍會變窄，主標最多約 {most(w, 60)} 個字、副標約 {most(w, 48)} 個、作者和日期各約 {most(w, 48)} 個')
+    if it['role'] != 'closing': return ['、'.join(t) + '會壓到圖案'] + ([f'建議把字{to}'] if mv else []) + tail
+    plain = any('沒有' in n for n in t); fix = f'，建議{to}' if mv else ''
+    if it['covered']: return ['問與答的卡片會蓋住圖上的內容（例如 QR 碼、標誌或文字，請看預覽圖），建議不放問與答'] + ([f'不放問與答時，結尾的字還是會壓到圖案{fix}'] if plain else [])
+    return (['放問與答時，上方的標題會壓到圖案'] if any('沒有' not in n for n in t) else []) + ([f'不放問與答時，結尾的字會壓到圖案{fix}'] if plain else [])
+
+
+SHAPES = {'16:9': '16:9 寬螢幕', '4:3': '4:3 傳統比例'}
+
+
+def summary(found):
+    """同一種頁面只列一行；兩種比例不一樣的地方才標明是哪一種"""
+    many = len({i['aspect'] for i in found}) > 1; lines = []
+    for r in ROLES:
+        its = [i for i in found if i['role'] == r]; seen = {}
+        if not its: continue
+        for i in its:
+            for t in sentences(i): seen.setdefault(t, []).append(i['aspect'])
+        only = f"（只有 {SHAPES[its[0]['aspect']]}）" if many and len(its) == 1 else ''
+        lines.append(f"- **{NAMES[r]}**{only}：" + ''.join(t + ('' if len(a) == len(its) else f'（只有 {SHAPES[a[0]]}）') + '。' for t, a in seen.items()))
+    return lines
 
 
 def out_dir(opts):
@@ -360,27 +393,24 @@ def cmd_check(opts):
     for a, p in clear.items(): write_record(a, p)
     for a, f in broken: print(f'注意：{a} 的 {f} 讀不出來，沒有檢查；請換一個檔案。')
     if not found: print('背景圖不用處理：沒有新的遮擋。直接照平常的開場進行，不必向使用者提起。'); print(closing_note(), end=''); return 0
-    many = len({i['aspect'] for i in found}) > 1; files = [shot(it, opts, it['move']) for it in found]
+    files = [shot(it, opts, it['move']) for it in found]
     can = [it for it in found if it['role'] != 'content' and hits_of(it['hits'], it['role'], True)]; good = [it for it in found if it['move'] or it['covered']]; fixed = [it for it in found if it not in can and not it['covered']]; hide = [it for it in found if it['covered']]
     print('背景圖有新的遮擋。把預覽圖交給使用者，照下面這段話說，等他選好再往下做（他說「直接做」或沒有人能回覆時：不等、不記錄，交付時再說）：\n')
-    print('---\n我發現你換了新的背景圖，' + '，'.join((['有些圖案會擋到文字'] if any(h[0] != COVERED for i in found for h in i['hits']) else []) + (['結尾頁的問與答卡片會蓋住圖上的內容'] if hide else [])) + '。預覽圖上紅色標出來的，就是有問題的地方：\n')
-    for it in found:
-        t = [h[0] for h in it['hits'] if h[0] != COVERED]; say = ['、'.join(t)] if t else []
-        if it['covered']: say.append('問與答的卡片會蓋住圖上的內容（例如 QR 碼、標誌或文字）')
-        if it['covered'] or it['move']: say.append('建議' + '，'.join((['不印問與答'] if it['covered'] else []) + ([say_move(it['role'], it['move'])] if it['move'] else [])))
-        print(f"- {label(it, many)}（{it['file']}）：{'。'.join(say)}")
-    print('\n**這是第一次使用這組圖才需要的步驟，做一次就好。** 選好並存好以後，只有換了新的圖才會再問。如果要重新安裝一次才存得住，我會把新的安裝檔給你。\n\n你想怎麼處理？')
+    print('---\n你換了新的背景圖，有幾頁的字或卡片會和圖案重疊。紅色標出來的就是重疊的地方，請看預覽圖。\n')
+    print('\n'.join(summary(found)))
+    print('\n**這是第一次使用這組圖才需要的步驟，做一次就好。** 以後只有換了新的圖才會再問。你選好後，我會告訴你有沒有存好；如果需要重新安裝才存得住，我會給你安裝檔。\n\n你想怎麼處理？')
     opt = []
-    if good: opt.append(f"套用建議的位置（最省事）：{'、'.join(label(i, many) for i in good)}，調整後的樣子在預覽圖右邊")
-    if hide: opt.append(f"{'、'.join(label(i, many) for i in hide)}完全不印字：圖上已經有「感謝聆聽」之類的字時選這個，才不會重複")
-    if can: opt.append(f"自己調整：{'、'.join(label(i, many) for i in can)}，用說的就好，例如「標題往左一點」，我調好先給你看")
-    opt += ['換圖：給我新的圖，我會幫你換上', '維持原樣：照現在的樣子使用']
+    if good: opt.append(f"**套用建議**（最省事）：{names(good)}，調整後的樣子在預覽圖右邊" + ('。結尾頁會拿掉問與答，保留「謝謝聆聽」' if hide else ''))
+    if hide: opt.append('**結尾頁什麼字都不放**，只留背景圖：圖上已經有「感謝聆聽」之類的字時選這個，才不會重複' + ('。可以和 1 一起選：其他頁照 1，結尾頁照 2' if any(i['role'] != 'closing' for i in good) else ''))
+    if can: opt.append(f"**自己調整**：{names(can)}，用說的就好，例如「標題往左一點」，我調好先給你看")
+    opt += ['**換圖**：給我新的圖，我會幫你換上', '**維持原樣**：不調整，字或卡片還是會和圖案重疊']
     print('\n'.join(f'{i}. {t}' for i, t in enumerate(opt, 1)))
-    if can and fixed: print(f"\n{'、'.join(label(i, many) for i in fixed)}的文字不能移動，只能換圖或維持原樣。")
+    print('\n回數字就好' + ('，例如「1」或「1 和 2」' if hide and any(i['role'] != 'closing' for i in good) else '，例如「1」') + '；每一頁也可以選不同的做法。')
+    if can and fixed: print(f"\n{names(fixed)}的字不能移動，只能換圖或維持原樣。")
     none = [i for i in can if not i['move']]
-    if none: print(f"\n{'、'.join(label(i, many) for i in none)}找不到完全沒有圖案的位置，所以沒有建議；可以自己調整、換圖或維持原樣。")
-    if any(i['role'] == 'closing' and i['move'] and not i['covered'] and len(hits_of(i['hits'])) > len(hits_of(i['hits'], 'closing', True)) for i in found): print('\n結尾頁有印問與答時文字不能移動，建議的位置只用在沒有印問與答的時候。')
-    print('---\n\n預覽圖：\n' + '\n'.join(files))
+    if none: print(f"\n{'、'.join(NAMES[i['role']] + ('（' + i['aspect'] + '）' if any(j['role'] == i['role'] and j['move'] for j in found) else '') for i in none if i is next(j for j in none if j['role'] == i['role']))}找不到完全沒有圖案的位置，所以沒有建議移到哪裡；可以自己調整、換圖或維持原樣。")
+    print('---\n\n預覽圖（冒號後面是給 AI 看的，不要念給使用者）：')
+    for it, f in zip(found, files): print(f"{f}：圖檔 {it['file']}" + (f"，建議的數值 {it['role']}:" + ','.join(f'{k}={float(v):g}' for k, v in it['move'].items()) if it['move'] else ''))
     return 4
 
 

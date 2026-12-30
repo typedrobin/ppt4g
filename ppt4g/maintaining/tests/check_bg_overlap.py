@@ -75,7 +75,8 @@ def ask_once():
     """只問一次；回傳問題清單。"""
     bad = []; reset(); draw('block', 9, 2.4, 6, 2).save(os.path.join(D16, 'cover.png')); base().save(os.path.join(D16, 'content.png')); draw('block', 12, 4, 6, 3, '4:3').save(os.path.join(D43, 'cover.png'))
     rc, out = run()
-    if rc != 4 or '16:9 封面' not in out or '4:3 封面' not in out: bad.append('兩種比例沒有一次問完')
+    if rc != 4 or '16b9_cover.jpg' not in out or '4b3_cover.jpg' not in out: bad.append('兩種比例沒有一次問完')
+    if out.count('- **封面**') != 1: bad.append('同一種頁面沒有合併成一行')
     if ONCE not in out or out.find(ONCE) > out.find('\n1. '): bad.append('選項前沒有說明只要確認一次')
     if '背景圖檢查' not in ''.join(os.listdir(CWD)) or len(os.listdir(os.path.join(CWD, '背景圖檢查'))) != 2: bad.append('預覽圖數量不對')
     if run()[0] != 4: bad.append('還沒選就不問了')   # 只看過提醒、沒選，不算處理過
@@ -144,7 +145,7 @@ def record(d=D16): return json.load(open(os.path.join(d, 'bg_layout.json'), enco
 def layouts():
     """套用建議：兩種比例四種頁面都有建議、存得住、不出界、沒有遮擋、互不重疊，而且簡報真的照著放。"""
     bad = []; put_blocked(); rc, out = run()
-    if rc != 4 or '套用建議的位置' not in out: return ['沒有提供建議：' + out[-300:]]
+    if rc != 4 or '**套用建議**' not in out: return ['沒有提供建議：' + out[-300:]]
     rc, out = run('--apply=all')
     if rc: return ['套用失敗：' + out[-300:]]
     if run()[0] != 0: bad.append('套用後仍再問')
@@ -197,7 +198,7 @@ def closing_cards():
     def built():
         r = subprocess.run(['node', jf, SK, pf], capture_output=True, text=True, cwd=CWD, env={**os.environ, 'PPT4G_ALLOW_VIOLATIONS': '1'}); return r.stdout + r.stderr, [' '.join(s.text_frame.text for s in p.shapes if s.has_text_frame) for p in Presentation(pf).slides]
     reset(); base().save(os.path.join(D16, 'content.png')); qr(3, 5).save(os.path.join(D16, 'closing.png')); rc, out = run()
-    if rc != 4 or '卡片會蓋住' not in out or '建議不印問與答' not in out or '完全不印字' not in out: bad.append('提醒內容不對：' + out[:300])
+    if rc != 4 or '卡片會蓋住' not in out or '建議不放問與答' not in out or '結尾頁什麼字都不放' not in out: bad.append('提醒內容不對：' + out[:300])
     if '卡片會蓋住' not in built()[0]: bad.append('建置時沒有補提醒')
     if run('--apply=all')[0] or record()['closing'].get('closing') != 'noqa': bad.append('套用建議沒有記下不印問與答')
     rc, out = run()
@@ -210,6 +211,21 @@ def closing_cards():
     qr(3, 5).save(os.path.join(D16, 'closing.png'))
     if '謝謝聆聽' not in built()[1][0]: bad.append('換了圖仍套用舊選擇')
     if run('--closing=noqa')[0] or run('--keep=closing')[0] or 'closing' in record()['closing']: bad.append('改回維持原樣失敗')
+    return bad
+
+
+def wording():
+    """給使用者看的說明（#62）：同一種頁面一行、只有一種比例才有的要標明、沒有吋數、選項可以一起選、字數上限保留。"""
+    bad = []; reset()
+    for d in (D16, D43): base('16:9' if d == D16 else '4:3').save(os.path.join(d, 'content.png'))
+    draw('block', 10, 0, 10, 15).save(os.path.join(D16, 'cover.png')); draw('block', 13, 0, 7, 15, '4:3').save(os.path.join(D43, 'cover.png')); draw('block', 0, 0, 20, 6).save(os.path.join(D16, 'section.png'))
+    im = base(); d = ImageDraw.Draw(im); [d.rectangle([288 + i * 9, 480 + j * 9, 296 + i * 9, 488 + j * 9], fill=(20, 20, 20)) for i in range(21) for j in range(21) if (i * 7 + j * 13 + i * j) % 5 < 2]; im.save(os.path.join(D16, 'closing.png'))
+    rc, out = run(); say = out.split('---')[1] if out.count('---') >= 2 else ''; rows = [x for x in say.splitlines() if x.startswith('- **')]
+    if rc != 4 or [x.split('**')[1] for x in rows] != ['封面', '章節頁', '結尾頁']: return [f'頁面沒有各列一行：{rows}']
+    if '吋' in say or '有問與答）' in say or '.png' in say: bad.append('還有吋數、程式用語或檔名')
+    if '（只有 16:9' not in rows[1] or '最多約' not in rows[0] or '（只有 16:9' not in rows[0].split('建議')[1]: bad.append(f'比例的差別或字數上限沒寫清楚：{rows}')
+    if ONCE not in say or say.find(ONCE) > say.find('\n1. ') or '可以和 1 一起選' not in say: bad.append('沒有先說只做一次，或沒說可以一起選')
+    if 'cover:dx=' not in out.split('---')[2]: bad.append('沒有把建議的數值留給 AI')
     return bad
 
 
@@ -306,6 +322,7 @@ def part2():
     z3 = os.path.join(TMP, 'mv.zip'); i3 = os.path.join(TMP, 'i3'); os.makedirs(os.path.join(SK, '背景圖檢查'), exist_ok=True); base().save(os.path.join(SK, '背景圖檢查', 'x.jpg')); rc, out = run('--pack=' + z3); rc == 0 and zipfile.ZipFile(z3).extractall(i3); f3 = os.path.join(TMP, 'f3'); os.makedirs(f3)
     check(rc == 0 and run(skill=os.path.join(i3, 'ppt4g'), cwd=f3)[0] == 0 and json.load(open(os.path.join(i3, 'ppt4g', 'assets', 'my_bg16b9', 'bg_layout.json'), encoding='utf-8'))['pages']['cover']['choice'] == 'layout', '調整過的位置會跟著新安裝檔走 ' + ('' if rc == 0 else out))
     check(rc == 0 and not any('背景圖檢查' in n for n in zipfile.ZipFile(z3).namelist()), '預覽圖不會混進安裝檔'); shutil.rmtree(os.path.join(SK, '背景圖檢查'))
+    b = wording(); check(not b, f'說明好懂：同一種頁面一行、差別標明、沒有吋數 {b or ""}')
     b = closing_cards(); check(not b, f'結尾頁卡片蓋住圖上的內容：會提醒、不誤報、選擇記得住、建置照做 {b or ""}')
     b = stale(); check(not b, f'換了圖、數值不合理、選維持原樣：都回到原位 {b or ""}'); b = by_hand(); check(not b, f'自己調整：先看再存，不合理的數值擋下 {b or ""}'); b = lengths(); check(not b, f'封面變窄後：放得下的不報，過長的擋下 {b or ""}')
     put_blocked(); t = time.time(); run(); t0 = time.time() - t; print(f'       8 張都有遮擋並找建議：{t0:.2f} 秒'); check(t0 < 30, '找建議位置的時間合理')
