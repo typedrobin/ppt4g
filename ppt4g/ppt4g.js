@@ -325,7 +325,7 @@ function readBgLayout(bg, aspect) {
   return out;
 }
 let BG_MOVE = {};   // create() 依紀錄設定
-let BG_CLOSING = '';   // 使用者替結尾圖選過：noqa＝不印問與答（規格檔仍寫了就照印並提醒）、blank＝沒有問與答時完全不印字（圖上已經有感謝語）
+let BG_CLOSING = '';   // 使用者替結尾圖選過：noqa＝不印問與答、blank＝完全不印字（圖上已經有感謝語）；規格檔仍寫了問與答也不印，只提醒
 const moveOf = (role) => BG_MOVE[role] || { dx: 0, dy: 0 };
 // 背景圖的色相（沒指定配色主題時用來挑主題；指定主題時用來決定要轉多少）：取背景圖裡「有色彩的像素」（OKLCH 彩度 0.025 以上，淡色底也算）的平均色相，
 // 選色相最接近的配色主題（themes.json 的 hue 同為標準 OKLCH）。背景圖幾乎沒有色彩（白、灰、黑白，有色彩的像素不到 3%）就是「無色彩」。
@@ -610,8 +610,12 @@ function qaProblems(qa) {   // 回傳問題清單（空陣列＝合格）；make
   return P_;
 }
 function closing({ text = '謝謝聆聽', sub = '', qa, cont = false } = {}) {
+  if (qa && qa.length && BG_CLOSING) {   // 使用者的選擇優先；續頁整頁都是問與答，不建
+    if (cont) return undefined;
+    bgNote(`使用者替這張結尾圖選過「${BG_CLOSING === 'blank' ? '結尾頁什麼字都不放' : '不印問與答'}」，所以規格檔裡的問與答這次沒有印。交付時告訴使用者；他想印就執行 python3 scripts/check_bg.py --keep=closing 再重新建置。`);
+    qa = undefined;
+  }
   const s = P.addSlide({ masterName: useMaster('CLOSING') });
-  if (qa && qa.length && BG_CLOSING && !cont) bgNote('使用者選過結尾頁不印問與答（卡片會蓋住背景圖上的內容），但規格檔寫了 meta.closing.qa，這次照印。不印請改成 "qa": false。');
   if (!qa || !qa.length) {
     if (BG_CLOSING === 'blank') return s;
     const mv = moveOf('closing');
